@@ -1,0 +1,506 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using BaseLib.Abstracts;
+using BaseLib.Utils;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models.Powers;
+using Perfect.PerfectCode.Enchantments;
+
+namespace Perfect.PerfectCode.Cards;
+
+/// <summary>
+/// "Perfect" (完美) — colorless Attack, cost 2.
+///
+/// Base: 6 damage + 6 block; every upgrade level adds +2 base damage and +2 base block.
+/// Deck scaling (live, all combat piles — PlayerCombatState.AllCards):
+///   +2 damage per OTHER Attack, +2 block per OTHER Skill.
+///   (Out of combat the engine's CalculatedVar shows base only — same as engine
+///   PerfectedStrike in the library; accepted, DEVELOP.md §2.1.)
+/// Power synergy: on play, every OTHER Power card in the combat piles has its effect triggered
+/// once (clone + free CardCmd.AutoPlay — the engine's own ImitationLearning pattern).
+/// Enchantment: pre-enchanted with PerfectEnchantment in AfterCreated ⇒ rejects all other
+/// enchantments via the engine's one-enchantment CanEnchant rule.
+/// Upgrades: unlimited (MaxUpgradeLevel = int.MaxValue; Title auto-appends +N; every engine
+/// upgrade entrance gates on IsUpgradable so smith/events/relics keep offering it; MP binary
+/// serialization wraps the level modulo 256 — accepted).
+///
+/// Ladder (DEVELOP.md §1), cumulative — every reached level 2..N fires its feature on each play.
+/// Kill rewards resolve even when the attack ends the combat (engine precedent: HandOfGreed /
+/// Sunder / KnockoutBlow do not gate on IsOverOrEnding):
+///   L1  Innate + on top of draw pile after play.
+///   slot s = (L-2)%5, cycle c = (L-2)/5:
+///   s0 debuff   — c0: Vulnerable 1 + Weak 1; c>=1: one stack of DebuffRoster[(c-1)%len].
+///   s1 vitality — +1 Energy next turn AND +5 dmg/blk growth this combat, per reached s1 level.
+///   s2 steal    — remove target's latest Buff, gain it yourself.
+///   s3 greed    — +50 gold.
+///   s4 finale   — c0: kill ⇒ attack transfers to each other enemy; c>=1: DonorRoster mechanic.
+/// </summary>
+public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
+{
+    // ---- constants ------------------------------------------------------------------
+    public const int BaseDamage = 6;
+    public const int BaseBlock = 6;
+    public const int PerLevelDamage = 2;
+    public const int PerLevelBlock = 2;
+    public const int PerAttackBonus = 2;
+    public const int PerSkillBonus = 2;
+    public const int GrowPerPlay = 5;
+    public const int GoldAmount = 50;
+
+    /// <summary>Debuff roster for slot 0 in cycles >= 1 (cycle 0 = Vulnerable+Weak, user spec).</summary>
+    private static readonly Type[] DebuffRoster =
+    [
+        typeof(PoisonPower),
+        typeof(FrailPower),
+        typeof(NoBlockPower),
+        typeof(ShrinkPower),
+        typeof(ConstrictPower),
+    ];
+
+    /// <summary>Donor-mechanic count for slot 4 in cycles >= 1 (cycle 0 = kill-transfer).</summary>
+    private const int DonorCount = 5;
+
+    // ---- vars ------------------------------------------------------------------------
+    // Two NAMED calculated vars (engine allows only one UNNAMED CalculatedVar per card):
+    //   PerfectDamage = PerfectDamageBase + PerfectDamageExtra * (other Attacks) [+ RampBonus]
+    //   PerfectBlock  = PerfectBlockBase  + PerfectBlockExtra  * (other Skills)  [+ RampBonus]
+    // RampBonus (L3+ growth) rides inside the bonus lambdas so they stay STATIC
+    // (non-static lambdas crash during reward-clone re-evaluation — DEVLOG lesson).
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+    [
+        .. CustomCardModel.MakeCalculatedDamage("PerfectDamage", BaseDamage,
+            static (card, _) => DeckAttackBonus(card) + card.DynamicVars["RampBonus"].BaseValue),
+        .. CustomCardModel.MakeCalculatedBlock("PerfectBlock", BaseBlock,
+            static (card, _) => DeckSkillBonus(card) + card.DynamicVars["RampBonus"].BaseValue),
+        new IntVar("RampBonus", 0),
+    ];
+
+    private static decimal DeckAttackBonus(CardModel card)
+        => card.Owner?.PlayerCombatState?.AllCards.Count(c => c != card && c.Type == CardType.Attack)
+           * PerAttackBonus ?? 0m;
+
+    private static decimal DeckSkillBonus(CardModel card)
+        => card.Owner?.PlayerCombatState?.AllCards.Count(c => c != card && c.Type == CardType.Skill)
+           * PerSkillBonus ?? 0m;
+
+    // ---- unlimited upgrades -----------------------------------------------------------
+
+    public override int MaxUpgradeLevel => int.MaxValue;
+
+    protected override void OnUpgrade()
+    {
+        DynamicVars["PerfectDamageBase"].UpgradeValueBy(PerLevelDamage);
+        DynamicVars["PerfectBlockBase"].UpgradeValueBy(PerLevelBlock);
+
+        // L1 adds Innate. AddKeyword writes into the (possibly just-materialized) LocalKeywords
+        // set directly — do NOT clear the keyword cache afterwards: re-materialization reads
+        // CanonicalKeywords, which does not contain Innate, and would silently drop the keyword.
+        if (CurrentUpgradeLevel == 1)
+        {
+            AddKeyword(CardKeyword.Innate);
+        }
+    }
+
+    // ---- pre-enchanted -----------------------------------------------------------------
+
+    /// <summary>
+    /// Attach our own enchantment at creation. Every creation path calls AfterCreated
+    /// (RunState.CreateCard / CreateForNewRun / CombatState.CreateCard / CardFactory rewards &
+    /// shop); deserialization restores the enchantment from the save instead, so no
+    /// double-apply. From then on the engine's CanEnchant one-enchantment rule rejects every
+    /// other enchantment for free.
+    /// </summary>
+    public override void AfterCreated()
+    {
+        base.AfterCreated();
+        if (Enchantment == null)
+        {
+            CardCmd.Enchant<PerfectEnchantment>(this, 1m);
+        }
+    }
+
+    // ---- play ---------------------------------------------------------------------------
+
+    protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay play)
+    {
+        // Core attack + block. Calculated vars carry deck scaling and this-combat ramp.
+        await DamageCmd.Attack(DamageVar).FromCard(this, play)
+            .Targeting(play.Target!)
+            .WithHitFx("vfx/vfx_attack_slash", null, "slash_attack.mp3")
+            .Execute(choiceContext);
+        await CommonActions.CardBlock(this, BlockVar, play);
+
+        // NOTE: no IsOverOrEnding early-exit after the attack. When the attack kills the last
+        // enemy the flag flips during the attack await, but unconditional rewards (gold,
+        // next-turn energy, ramp) must still resolve — engine precedents (HandOfGreed / Sunder /
+        // KnockoutBlow) pay kill rewards without gating on combat end. Slots that need a living
+        // target or further attacks guard locally (IsAlive checks; AttackCommand's own internal
+        // IsOverOrEnding checks; PowerCmd.Apply checks IsEnding itself).
+
+        // Power synergy: trigger every OTHER Power card's effect once (free clone + AutoPlay;
+        // AutoPlay checks IsOverOrEnding internally per clone).
+        await TriggerPowerCards(choiceContext);
+
+        // Ladder: every reached level 2..CurrentUpgradeLevel fires its feature, ladder order.
+        for (int lvl = 2; lvl <= CurrentUpgradeLevel; lvl++)
+        {
+            int slot = (lvl - 2) % 5;
+            int cycle = (lvl - 2) / 5;
+            switch (slot)
+            {
+                case 0:
+                    await ApplyDebuffSlot(choiceContext, play.Target!, cycle);
+                    break;
+                case 1:
+                    await PowerCmd.Apply<EnergyNextTurnPower>(choiceContext, Owner.Creature, 1m,
+                        Owner.Creature, this);
+                    DynamicVars["RampBonus"].BaseValue += GrowPerPlay;
+                    break;
+                case 2:
+                    await StealLatestBuff(choiceContext, play.Target);
+                    break;
+                case 3:
+                    await PlayerCmd.GainGold(GoldAmount, Owner);
+                    break;
+                case 4:
+                    if (cycle == 0)
+                    {
+                        await KillTransfer(choiceContext, play);
+                    }
+                    else
+                    {
+                        await ApplyDonorMechanic(choiceContext, play, (cycle - 1) % DonorCount);
+                    }
+                    break;
+            }
+        }
+    }
+
+    private CalculatedDamageVar DamageVar =>
+        DynamicVars["PerfectDamage"] as CalculatedDamageVar
+        ?? throw new InvalidOperationException("Perfect card is missing its PerfectDamage var.");
+
+    private CalculatedBlockVar BlockVar =>
+        DynamicVars["PerfectBlock"] as CalculatedBlockVar
+        ?? throw new InvalidOperationException("Perfect card is missing its PerfectBlock var.");
+
+    // ---- helpers -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Trigger every OTHER Power card in the combat piles: clone + free AutoPlay
+    /// (ImitationLearningPower pattern). Power clones vanish after play (result pile None).
+    /// </summary>
+    private async Task TriggerPowerCards(PlayerChoiceContext choiceContext)
+    {
+        List<CardModel>? powers = Owner.PlayerCombatState?.AllCards
+            .Where(c => c != this
+                        && c.Type == CardType.Power
+                        && !c.Keywords.Contains(CardKeyword.Unplayable))
+            .ToList();
+        if (powers == null)
+        {
+            return;
+        }
+        foreach (CardModel powerCard in powers)
+        {
+            if (CombatManager.Instance.IsOverOrEnding)
+            {
+                return;
+            }
+            CardModel clone = powerCard.CreateCloneForPlayer(Owner);
+            await CardCmd.AutoPlay(choiceContext, clone, null, skipCardPileVisuals: true);
+        }
+    }
+
+    private async Task ApplyDebuffSlot(PlayerChoiceContext choiceContext, Creature target, int cycle)
+    {
+        if (target?.IsAlive != true)
+        {
+            return;
+        }
+        if (cycle == 0)
+        {
+            await PowerCmd.Apply<VulnerablePower>(choiceContext, target, 1m, Owner.Creature, this);
+            await PowerCmd.Apply<WeakPower>(choiceContext, target, 1m, Owner.Creature, this);
+            return;
+        }
+        // Type-safe dispatch (no reflection: PowerCmd.Apply has multiple 6-param generic
+        // overloads; reflection dispatch is ambiguous). Default throws so a future roster
+        // extension fails loudly instead of silently no-op-ing.
+        switch (DebuffRoster[(cycle - 1) % DebuffRoster.Length].Name)
+        {
+            case nameof(PoisonPower):
+                await PowerCmd.Apply<PoisonPower>(choiceContext, target, 1m, Owner.Creature, this);
+                break;
+            case nameof(FrailPower):
+                await PowerCmd.Apply<FrailPower>(choiceContext, target, 1m, Owner.Creature, this);
+                break;
+            case nameof(NoBlockPower):
+                await PowerCmd.Apply<NoBlockPower>(choiceContext, target, 1m, Owner.Creature, this);
+                break;
+            case nameof(ShrinkPower):
+                await PowerCmd.Apply<ShrinkPower>(choiceContext, target, 1m, Owner.Creature, this);
+                break;
+            case nameof(ConstrictPower):
+                await PowerCmd.Apply<ConstrictPower>(choiceContext, target, 1m, Owner.Creature, this);
+                break;
+            default:
+                throw new InvalidOperationException(
+                    $"Perfect DebuffRoster entry {DebuffRoster[(cycle - 1) % DebuffRoster.Length].Name} has no ApplyDebuffSlot case.");
+        }
+    }
+
+    /// <summary>
+    /// Steal: remove the target's most recently applied Buff power and apply the same power
+    /// with the same stacks to the player (Misery's clone + instance-Apply pattern; latest =
+    /// last entry of Creature.Powers, which is application order).
+    /// </summary>
+    private async Task StealLatestBuff(PlayerChoiceContext choiceContext, Creature? target)
+    {
+        if (target?.IsAlive != true)
+        {
+            return;
+        }
+        PowerModel? latestBuff = target.Powers
+            .LastOrDefault(p => p.TypeForCurrentAmount == PowerType.Buff);
+        if (latestBuff == null)
+        {
+            return;
+        }
+        int amount = latestBuff.Amount;
+        PowerModel clone = (PowerModel)latestBuff.ClonePreservingMutability();
+        await PowerCmd.Remove(latestBuff);
+        await PowerCmd.Apply(choiceContext, clone, Owner.Creature, amount, Owner.Creature, this);
+    }
+
+    /// <summary>
+    /// Kill-transfer: if the target is dead by now (our attack killed it this play), hit every
+    /// OTHER living enemy once with the full calculated damage. Single wave, no re-chain.
+    /// </summary>
+    private async Task KillTransfer(PlayerChoiceContext choiceContext, CardPlay play)
+    {
+        if (play.Target is not { IsDead: true })
+        {
+            return;
+        }
+        await HitOtherEnemies(choiceContext, play, play.Target);
+    }
+
+    private async Task HitOtherEnemies(PlayerChoiceContext choiceContext, CardPlay play,
+        Creature deadTarget)
+    {
+        List<Creature>? others = CombatState?.HittableEnemies
+            .Where(e => e != deadTarget && e.IsAlive)
+            .ToList();
+        if (others is not { Count: > 0 })
+        {
+            return;
+        }
+        foreach (Creature enemy in others)
+        {
+            if (CombatManager.Instance.IsOverOrEnding)
+            {
+                return;
+            }
+            await DamageCmd.Attack(DamageVar).FromCard(this, play)
+                .Targeting(enemy)
+                .WithHitFx("vfx/vfx_attack_slash", null, "slash_attack.mp3")
+                .Execute(choiceContext);
+        }
+    }
+
+    /// <summary>
+    /// Borrowed mechanics (slot 4, cycle >= 1). Each entry mirrors one engine attack card;
+    /// the donor's name is in the case label. All "on kill" checks use the play's target
+    /// being dead at execution time (our attack or an earlier slot killed it).
+    /// </summary>
+    private async Task ApplyDonorMechanic(PlayerChoiceContext choiceContext, CardPlay play, int donor)
+    {
+        switch (donor)
+        {
+            case 0: // Hegemony (Regent): next turn +2 Energy.
+                await PowerCmd.Apply<EnergyNextTurnPower>(choiceContext, Owner.Creature, 2m,
+                    Owner.Creature, this);
+                break;
+            case 1: // Sunder: on kill, +3 Energy.
+                if (play.Target is { IsDead: true })
+                {
+                    await PlayerCmd.GainEnergy(3, Owner);
+                }
+                break;
+            case 2: // KnockoutBlow: on kill, +5 Stars.
+                if (play.Target is { IsDead: true })
+                {
+                    await PlayerCmd.GainStars(5, Owner);
+                }
+                break;
+            case 3: // HandOfGreed: on kill, +50 gold.
+                if (play.Target is { IsDead: true })
+                {
+                    await PlayerCmd.GainGold(50, Owner);
+                }
+                break;
+            case 4: // EchoingSlash: on kill, hit all other enemies once.
+                if (play.Target is { IsDead: true } and { } dead)
+                {
+                    await HitOtherEnemies(choiceContext, play, dead);
+                }
+                break;
+        }
+    }
+
+    // ---- L1: draw-pile-top after play -----------------------------------------------------
+
+    /// <summary>
+    /// L1: after playing, go on TOP of the draw pile instead of discard
+    /// (ShiningStrike.GetResultLocationForCardPlay pattern — pile redirect, no manual Add).
+    /// </summary>
+    protected override CardLocation GetResultLocationForCardPlay()
+    {
+        CardLocation location = base.GetResultLocationForCardPlay();
+        if (CurrentUpgradeLevel >= 1 && location.pileType == PileType.Discard)
+        {
+            location.pileType = PileType.Draw;
+            location.position = CardPilePosition.Top;
+        }
+        return location;
+    }
+
+    // ---- description features line ----------------------------------------------------------
+
+    /// <summary>
+    /// Inject the earned-features list into the description as {Features}. One loc key serves
+    /// every level (engine has no per-level loc variants; Title appends +N by itself).
+    /// Text is bilingual (LocManager.Instance.Language) and uses Godot rich-text [gold]
+    /// tags directly — SimpleLoc only converts loc-table text at load, never runtime strings.
+    /// Stacking slots show their per-play totals (not Distinct-ed single lines), capped at
+    /// MaxFeatureLines with an "and N more" summary so infinite levels can't overflow the card.
+    /// </summary>
+    protected override void AddExtraArgsToDescription(LocString description)
+    {
+        base.AddExtraArgsToDescription(description);
+        description.Add("Features", DescribeFeatures());
+    }
+
+    private const int MaxFeatureLines = 12;
+
+    private string DescribeFeatures()
+    {
+        bool zhs = LocManager.Instance.Language == "zhs";
+        var lines = new List<string>();
+        int level = CurrentUpgradeLevel;
+        if (level >= 1)
+        {
+            lines.Add(zhs
+                ? "[gold]固有[/gold]。打出后置于抽牌堆顶部。"
+                : "[gold]Innate[/gold]. After playing, place on top of your draw pile.");
+        }
+        for (int lvl = 2; lvl <= level; lvl++)
+        {
+            int slot = (lvl - 2) % 5;
+            int cycle = (lvl - 2) / 5;
+            switch (slot)
+            {
+                case 0:
+                    if (cycle == 0)
+                    {
+                        lines.Add(zhs
+                            ? "施加 1 层[gold]易伤[/gold]和 1 层[gold]虚弱[/gold]。"
+                            : "Apply 1 [gold]Vulnerable[/gold] and 1 [gold]Weak[/gold].");
+                    }
+                    else
+                    {
+                        string debuff = DebuffName(DebuffRoster[(cycle - 1) % DebuffRoster.Length]);
+                        lines.Add(zhs
+                            ? $"施加 1 层[gold]{debuff}[/gold]。"
+                            : $"Apply 1 [gold]{debuff}[/gold].");
+                    }
+                    break;
+                case 1:
+                    lines.Add(zhs
+                        ? "下回合获得 1 点能量。本场战斗每次打出：伤害与格挡 +5。"
+                        : "Next turn, gain 1 Energy. Each play this combat: +5 damage and +5 Block.");
+                    break;
+                case 2:
+                    lines.Add(zhs
+                        ? "移除目标的最近一个增益，转由你获得。"
+                        : "Remove the target's latest Buff and gain it yourself.");
+                    break;
+                case 3:
+                    lines.Add(zhs ? "获得 50 金币。" : "Gain 50 gold.");
+                    break;
+                case 4:
+                    if (cycle == 0)
+                    {
+                        lines.Add(zhs
+                            ? "斩杀时，攻击传递至其余每个敌人。"
+                            : "On kill, the attack transfers to each other enemy.");
+                    }
+                    else
+                    {
+                        lines.Add(donor(cycle) switch
+                        {
+                            0 => zhs
+                                ? "借用[gold]霸权[/gold]：下回合获得 2 点能量。"
+                                : "Borrowed [gold]Hegemony[/gold]: next turn, gain 2 Energy.",
+                            1 => zhs
+                                ? "借用[gold]裂地[/gold]：斩杀时获得 3 点能量。"
+                                : "Borrowed [gold]Sunder[/gold]: on kill, gain 3 Energy.",
+                            2 => zhs
+                                ? "借用[gold]击倒之拳[/gold]：斩杀时获得 5 颗星。"
+                                : "Borrowed [gold]Knockout Blow[/gold]: on kill, gain 5 Stars.",
+                            3 => zhs
+                                ? "借用[gold]贪婪之手[/gold]：斩杀时获得 50 金币。"
+                                : "Borrowed [gold]Hand of Greed[/gold]: on kill, gain 50 gold.",
+                            4 => zhs
+                                ? "借用[gold]回响斩[/gold]：斩杀时攻击其余所有敌人。"
+                                : "Borrowed [gold]Echoing Slash[/gold]: on kill, hit all other enemies.",
+                            _ => "",
+                        });
+                    }
+                    break;
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            return "";
+        }
+
+        // Cap displayed lines; the ladder keeps stacking past MaxFeatureLines.
+        List<string> shown = lines;
+        if (lines.Count > MaxFeatureLines)
+        {
+            shown = lines.Take(MaxFeatureLines).ToList();
+            int rest = lines.Count - MaxFeatureLines;
+            shown.Add(zhs ? $"……以及另外 {rest} 条特性。" : $"...and {rest} more features.");
+        }
+        // Leading newline separates the feature list from the base description sentence.
+        return "\n" + string.Join("\n", shown);
+    }
+
+    private static string DebuffName(Type t)
+    {
+        bool zhs = LocManager.Instance.Language == "zhs";
+        return t.Name switch
+        {
+            nameof(PoisonPower) => zhs ? "中毒" : "Poison",
+            nameof(FrailPower) => zhs ? "脆弱" : "Frail",
+            nameof(NoBlockPower) => zhs ? "无法格挡" : "No Block",
+            nameof(ShrinkPower) => zhs ? "缩小" : "Shrink",
+            nameof(ConstrictPower) => zhs ? "紧缚" : "Constrict",
+            _ => t.Name.Replace("Power", ""),
+        };
+    }
+
+    private int donor(int cycle) => (cycle - 1) % DonorCount;
+}

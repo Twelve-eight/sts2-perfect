@@ -1,0 +1,6 @@
+.nuget/
+.tools/
+.dotnethome/
+.tmp/
+.godot/
+*.user
