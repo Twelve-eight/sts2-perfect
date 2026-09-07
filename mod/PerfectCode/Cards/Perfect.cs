@@ -92,7 +92,16 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         => card.Owner?.PlayerCombatState?.AllCards.Count(c => c != card && c.Type == CardType.Skill)
            * PerSkillBonus ?? 0m;
 
-    // ---- unlimited upgrades -----------------------------------------------------------
+    // ---- keywords -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Eternal: the card cannot be removed from the deck by any means (CardModel.IsRemovable
+    /// is `!Keywords.Contains(Eternal)`, consumed by shop purge, rest-site removal, events and
+    /// transform effects). Perfect is, after all, perfect — it stays with you forever.
+    /// (User directive 2026-09-07.)
+    /// </summary>
+    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Eternal];
+
 
     public override int MaxUpgradeLevel => int.MaxValue;
 
@@ -150,7 +159,19 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         // AutoPlay checks IsOverOrEnding internally per clone).
         await TriggerPowerCards(choiceContext);
 
-        // Ladder: every reached level 2..CurrentUpgradeLevel fires its feature, ladder order.
+        // Ladder — two passes:
+        // PASS 1 (steal first): all reached STEAL slots fire before any debuff is applied,
+        // so debuffs never consume the target's Artifact stacks before the steal lands
+        // (user directive 2026-09-07: e.g. 1 Vulnerable would eat 1 Artifact and the stolen
+        // buff would come back one stack short).
+        // PASS 2 (everything else, ladder order): debuff / vitality / gold / finale.
+        for (int lvl = 2; lvl <= CurrentUpgradeLevel; lvl++)
+        {
+            if ((lvl - 2) % 5 == 2)
+            {
+                await StealLatestBuff(choiceContext, play.Target);
+            }
+        }
         for (int lvl = 2; lvl <= CurrentUpgradeLevel; lvl++)
         {
             int slot = (lvl - 2) % 5;
@@ -166,8 +187,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
                     DynamicVars["RampBonus"].BaseValue += GrowPerPlay;
                     break;
                 case 2:
-                    await StealLatestBuff(choiceContext, play.Target);
-                    break;
+                    break; // handled in the steal-first pass above
                 case 3:
                     await PlayerCmd.GainGold(GoldAmount, Owner);
                     break;
@@ -268,14 +288,20 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     {
         if (target?.IsAlive != true)
         {
+            MainFile.Log.Info(
+                $"[Perfect] steal skipped: target alive={target?.IsAlive}");
             return;
         }
         PowerModel? latestBuff = target.Powers
             .LastOrDefault(p => p.TypeForCurrentAmount == PowerType.Buff);
         if (latestBuff == null)
         {
+            MainFile.Log.Info(
+                $"[Perfect] steal: no buff on {target.Name} (powers: {string.Join(",", target.Powers.Select(p => p.Id.Entry + ":" + p.TypeForCurrentAmount))})");
             return;
         }
+        MainFile.Log.Info(
+            $"[Perfect] steal: taking {latestBuff.Id.Entry} x{latestBuff.Amount} from {target.Name}");
         int amount = latestBuff.Amount;
         PowerModel clone = (PowerModel)latestBuff.ClonePreservingMutability();
         await PowerCmd.Remove(latestBuff);
