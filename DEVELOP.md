@@ -1,13 +1,13 @@
-# DEVELOP.md — sts2-perfect (Slay the Spire 2 mod: the card "Perfect 完美")
+# DEVELOP.md - sts2-perfect (Slay the Spire 2 mod: the card "Perfect 完美")
 
-> Authoritative design + contracts. Chronological log → `DEVLOG.md`. Shared conventions → `../AGENTS.md`.
+> Authoritative design + contracts. Chronological log -> `DEVLOG.md`. Shared conventions -> `../AGENTS.md`.
 > Engine facts cited from `../sts2-spire1/research/engine-dllsrc/` (decompiled StS2 v0.111.x) and
 > BaseLib v3.4.5 source `../sts2-spire1/research/BaseLib-StS2/`. Scout reports: UpgradeScout
 > (agent://ExoticPony), EnchantScout (agent://EnchantScout), CombatScout (pending).
 
 ## 0. One-liner
 
-Adds ONE colorless card: **Perfect (完美)** — Attack, cost 2, 6 damage + 6 block, infinitely
+Adds ONE colorless card: **Perfect (完美)** - Attack, cost 2, 6 damage + 6 block, infinitely
 upgradable, carries its own enchantment (and therefore can never be enchanted by anything else).
 
 ## 1. Card spec (user requirements, verbatim semantics)
@@ -18,11 +18,11 @@ upgradable, carries its own enchantment (and therefore can never be enchanted by
 | Type | Attack, colorless pool, TargetType.AnyEnemy |
 | Cost | 2 |
 | Base | 6 damage, 6 block |
-| Enchantment | Comes into play pre-enchanted with its own `Perfect` enchantment ⇒ rejects ALL other enchantments |
-| Scaling | +2 damage per OTHER Attack card in deck; +2 block per OTHER Skill card in deck; each Power card in deck → its effect triggers immediately when Perfect is played |
+| Enchantment | Comes into play pre-enchanted with its own `Perfect` enchantment => rejects ALL other enchantments |
+| Scaling | +2 damage per OTHER Attack card in deck; +2 block per OTHER Skill card in deck; each Power card in deck -> its effect triggers immediately when Perfect is played |
 | Upgrades | Unlimited. Each level: +2 base damage AND +2 base block |
 
-### Upgrade ladder (level → granted feature, all cumulative)
+### Upgrade ladder (level -> granted feature, all cumulative)
 
 | Lv | Feature |
 |---|
@@ -32,70 +32,70 @@ upgradable, carries its own enchantment (and therefore can never be enchanted by
 | +4 | On play: remove the target's most-recent Buff power and apply it to the player. |
 | +5 | On play: gain 50 gold. |
 | +6 | On kill: the attack transfers to each other living enemy (one hit each, no re-chain). |
-| +7.. | Cycle repeats over slots 2-6. Slot 2 in later cycles applies a DIFFERENT debuff (cycling roster). Slot 6 in later cycles (cycle ≥ 2) instead grants a borrowed attack mechanic from another game card (fixed ordered roster, cycling when exhausted). Slot 3/4/5 repeat as-is. |
+| +7.. | Cycle repeats over slots 2-6. Slot 2 in later cycles applies a DIFFERENT debuff (cycling roster). Slot 6 in later cycles (cycle >= 2) instead grants a borrowed attack mechanic from another game card (fixed ordered roster, cycling when exhausted). Slot 3/4/5 repeat as-is. |
 
-Slot math (level L ≥ 2): `slot = (L - 2) % 5` (0=debuff, 1=energy+grow, 2=steal, 3=gold,
+Slot math (level L >= 2): `slot = (L - 2) % 5` (0=debuff, 1=energy+grow, 2=steal, 3=gold,
 4=transfer/donor), `cycle = (L - 2) / 5`.
-- Debuff slot, cycle 0: Vulnerable 1 + Weak 1. Cycle c ≥ 1: roster D[(c-1) % D.Count] (1 stack).
-- Transfer slot, cycle 0: kill-transfer. Cycle c ≥ 1: donor mechanic M[(c-1) % M.Count].
+- Debuff slot, cycle 0: Vulnerable 1 + Weak 1. Cycle c >= 1: roster D[(c-1) % D.Count] (1 stack).
+- Transfer slot, cycle 0: kill-transfer. Cycle c >= 1: donor mechanic M[(c-1) % M.Count].
 - **Cumulative semantics**: every reached level 2..N fires its slot on EACH play (L8 = two
   energy+ramp stacks, L10 = 100 gold per play, ...). Slots 1/2/3 stack per cycle; slot 0/4
   add a new roster entry per cycle. (User wording "随后重复+2~+6的循环" read as cumulative.)
 
 ## 2. Design decisions (interpretation + engine grounding)
 
-1. **"Deck" for scaling = all combat piles.** Count OTHER cards (reference ≠ this instance) with
+1. **"Deck" for scaling = all combat piles.** Count OTHER cards (reference != this instance) with
    matching `CardType` across all combat piles (PlayerCombatState.AllCards = hand+draw+discard+
-   exhaust+play). **Accepted deviation (review F6): out-of-combat previews show base only** —
+   exhaust+play). **Accepted deviation (review F6): out-of-combat previews show base only** -
    the engine's CalculatedVar forces multiplier=0 outside combat, same as the engine's own
    PerfectedStrike in the library. In-combat display and damage are fully live.
 2. **Scaling is a bonus, not base.** Two NAMED calculated vars (PerfectDamage/PerfectBlock)
-   with deck-count bonus lambdas (static — required) and RampBonus riding both; base grows via
-   `OnUpgrade` → `UpgradeValueBy(2m)` per level (per-level semantics, UpgradeScout §1/§6).
+   with deck-count bonus lambdas (static - required) and RampBonus riding both; base grows via
+   `OnUpgrade` -> `UpgradeValueBy(2m)` per level (per-level semantics, UpgradeScout Sec 1/Sec 6).
    Resolved session 1 (CombatScout Q1): MakeCalculatedDamage/Block with custom names.
 3. **Power triggering**: on play, for each OTHER Power card present in the player's combat piles,
    trigger its effect once via clone + free `CardCmd.AutoPlay` (ImitationLearningPower pattern,
-   CombatScout Q2 — resolved). Clones vanish after play (result pile None).
-4. **Pre-enchanted**: `AfterCreated()` override → `CardCmd.Enchant<PerfectEnchantment>(this, 1m)`
-   (EnchantScout §3.5; RunState.CreateCard / CreateForNewRun / CombatState.CreateCard all call
+   CombatScout Q2 - resolved). Clones vanish after play (result pile None).
+4. **Pre-enchanted**: `AfterCreated()` override -> `CardCmd.Enchant<PerfectEnchantment>(this, 1m)`
+   (EnchantScout Sec 3.5; RunState.CreateCard / CreateForNewRun / CombatState.CreateCard all call
    AfterCreated; deserialization restores enchantment from save so no double-apply). Rejection of
    all other enchantments is FREE: base `CanEnchant` rule 4 (one-enchantment-per-card) +
-   every engine caller pre-filters with CanEnchant (EnchantScout §4). Zero patching needed.
+   every engine caller pre-filters with CanEnchant (EnchantScout Sec 4). Zero patching needed.
    Do NOT ever call `CardCmd.ClearEnchantment` on it. (Dev-console `enchant` is the only
-   unpre-filtered caller and throws by design — see §5.3.)
-5. **Infinite upgrades**: `MaxUpgradeLevel => int.MaxValue` (UpgradeScout §1: Title auto "+N",
-   smith/events/relics/reward-roll all gate on IsUpgradable ⇒ repeatable; save replays per-level;
-   MP binary serialization wraps the level modulo 256 — documented, accepted; JSON singleplayer
+   unpre-filtered caller and throws by design - see Sec 5.3.)
+5. **Infinite upgrades**: `MaxUpgradeLevel => int.MaxValue` (UpgradeScout Sec 1: Title auto "+N",
+   smith/events/relics/reward-roll all gate on IsUpgradable => repeatable; save replays per-level;
+   MP binary serialization wraps the level modulo 256 - documented, accepted; JSON singleplayer
    unlimited).
 6. **OnUpgrade is per-level**: only the flat +2/+2 and (at L1) keyword add happen there. All other
    ladder features are play-time behavior in the cumulative per-level loop.
-7. **Keyword cache pit — RESOLVED (review F7)**: AddKeyword writes into the materialized
+7. **Keyword cache pit - RESOLVED (review F7)**: AddKeyword writes into the materialized
    LocalKeywords set directly; do NOT clear the cache after adding (re-materialization reads
    CanonicalKeywords and would drop the keyword).
 8. **L3 combat growth**: RampBonus IntVar rides both calculated-var lambdas; +5 per reached
    slot-1 level per play, on the combat clone (natural reset at combat end). Per reached
    slot-1 level +1 Energy next turn via `PowerCmd.Apply<EnergyNextTurnPower>`.
-9. **L1 draw-pile-top**: `GetResultLocationForCardPlay()` override redirecting Discard→Draw/Top
-   (ShiningStrike precedent — resolved session 1).
+9. **L1 draw-pile-top**: `GetResultLocationForCardPlay()` override redirecting Discard->Draw/Top
+   (ShiningStrike precedent - resolved session 1).
 10. **L4 steal**: remove target's most-recent Buff (`Creature.Powers.LastOrDefault`, application
-    order), clone + instance `PowerCmd.Apply` to the player (Misery pattern — resolved).
+    order), clone + instance `PowerCmd.Apply` to the player (Misery pattern - resolved).
 11. **L6 transfer**: when the play's target is dead after our attack, hit every OTHER living
-    enemy once with the full calculated damage (single wave, no re-chain; bounded — resolved).
-12. **Debuff roster (slot 0, cycles ≥ 1)**: Poison, Frail, NoBlock, Shrink, Constrict — all
+    enemy once with the full calculated damage (single wave, no re-chain; bounded - resolved).
+12. **Debuff roster (slot 0, cycles >= 1)**: Poison, Frail, NoBlock, Shrink, Constrict - all
     verified engine debuffs applicable to enemies. Fixed order, cycling.
-13. **Donor roster (slot 4, cycles ≥ 1)**: 5 entries — Hegemony (next turn +2 Energy, the user's
+13. **Donor roster (slot 4, cycles >= 1)**: 5 entries - Hegemony (next turn +2 Energy, the user's
     Regent example), Sunder (kill +3 Energy), KnockoutBlow (kill +5 Stars), HandOfGreed
-    (kill +50 gold), EchoingSlash (kill → hit all others). Fixed order, cycling (5, not ~10 —
+    (kill +50 gold), EchoingSlash (kill -> hit all others). Fixed order, cycling (5, not ~10 -
     trimmed for v0.1; extension = add cases + DonorCount).
 14. **Loc**: single `PERFECT-PERFECT.title/.description` key (no upgrade variants exist in this
-    engine — Title getter appends +N itself; UpgradeScout §7). Multi-level feature list rendered
+    engine - Title getter appends +N itself; UpgradeScout Sec 7). Multi-level feature list rendered
     through a `Features` string var injected via `AddExtraArgsToDescription` override (virtual,
     CardModel.cs:1545), so one loc key serves all levels. Enchantment loc:
     `PERFECT-PERFECT_ENCHANTMENT.title/.description` (+ extraCardText) in table `enchantments`.
 15. **Pool & rarity**: `[Pool(typeof(ColorlessCardPool))]` (official colorless pool; shop
-    Uncommon/Rare slot ×1.15 price; DingyRug/event consumers — UpgradeScout §5). Rarity Uncommon.
-16. **IDs**: namespace root `Perfect` ⇒ prefix `PERFECT-`. Card class `Perfect` → `PERFECT-PERFECT`.
-    Enchantment class `PerfectEnchantment` → `PERFECT-PERFECT_ENCHANTMENT`.
+    Uncommon/Rare slot x1.15 price; DingyRug/event consumers - UpgradeScout Sec 5). Rarity Uncommon.
+16. **IDs**: namespace root `Perfect` => prefix `PERFECT-`. Card class `Perfect` -> `PERFECT-PERFECT`.
+    Enchantment class `PerfectEnchantment` -> `PERFECT-PERFECT_ENCHANTMENT`.
 
 ## 3. Contracts
 
@@ -105,45 +105,46 @@ Slot math (level L ≥ 2): `slot = (L - 2) % 5` (0=debuff, 1=energy+grow, 2=stea
 - One dependency: BaseLib. `affects_gameplay: true`.
 - Effects via commands only (`CommonActions`/`*Cmd`), never direct state mutation.
 - Localization eng + zhs for every content class (STS001 analyzer).
-- No writes to C:. Language hygiene per AGENTS §5.
+- No writes to C:. Language hygiene per AGENTS Sec 5.
 - Workers write code only; main session builds centrally.
 
 ## 4. Repo layout
 
 ```
 G:/omp works/sts2-perfect/
-├─ DEVELOP.md  DEVLOG.md  NuGet.config
-├─ mod/  Perfect.csproj  Perfect.json  Directory.Build.props  Sts2PathDiscovery.props
-│        project.godot  export_presets.cfg
-│  ├─ PerfectCode/  MainFile.cs  Cards/Perfect.cs  Enchantments/PerfectEnchantment.cs  Patches/
-│  └─ Perfect/  images/card_portraits/{perfect,big/perfect}.png  localization/{eng,zhs}/*.json
-└─ .tmp/ (scratch, gitignored)
+|-- DEVELOP.md  DEVLOG.md  NuGet.config
+|-- mod/
+|   |-- Perfect.csproj  Perfect.json  Directory.Build.props  Sts2PathDiscovery.props
+|   |-- project.godot  export_presets.cfg
+|   |-- PerfectCode/  MainFile.cs  Cards/Perfect.cs  Enchantments/PerfectEnchantment.cs  Patches/
+|   `-- Perfect/  images/card_portraits/{perfect,big/perfect}.png  localization/{eng,zhs}/*.json
+`-- .tmp/ (scratch, gitignored)
 ```
 
 ## 5. Verification
 
-1. `dotnet build` 0 errors (in mod/), artifacts deployed to mods dir. ✔ (session 1)
-2. Static gates: STS001 loc completeness (analyzer), own text-hygiene check. ✔
-3. Smoke: `--autoslay` runs with the mod installed — mod loads (initializer, pck,
+1. `dotnet build` 0 errors (in mod/), artifacts deployed to mods dir. [x] (session 1)
+2. Static gates: STS001 loc completeness (analyzer), own text-hygiene check. [x]
+3. Smoke: `--autoslay` runs with the mod installed - mod loads (initializer, pck,
    IntentGraph), character select, full runs complete with no Perfect-originated errors
    (session 1: PERF00001 full run; PERF00003 post-fix load+run; SpineClickInteractor errors
    belong to Mesugaki, damagemeter upload errors to Skada, colorless-count to AutoAnthony).
    NOTE: dev-console `enchant` on Perfect throws InvalidOperationException by engine design
-   (only unpre-filtered caller) — verify rejection via shop/event enchant screens instead.
+   (only unpre-filtered caller) - verify rejection via shop/event enchant screens instead.
    In-game acquisition/draft of the card itself not yet observed (colorless rarity in chaos
-   pools) — card-level behavior verified by reviewer against engine sources; user in-game
+   pools) - card-level behavior verified by reviewer against engine sources; user in-game
    confirmation remains open.
-4. Reviewer subagent pass before final integration. ✔ (PerfectReview, 11 findings, all fixed
-   — see DEVLOG.)
+4. Reviewer subagent pass before final integration. [x] (PerfectReview, 11 findings, all fixed
+   - see DEVLOG.)
 
 ## 6. Open questions
 
-- [ ] In-game acquisition + play of the card (draft/shop hit in a normal or autoslay run) —
+- [ ] In-game acquisition + play of the card (draft/shop hit in a normal or autoslay run) -
       user-verifiable; all mechanics code-reviewed against engine sources.
-- [x] Research questions resolved session 1 (see DEVLOG §Research; scout reports at
+- [x] Research questions resolved session 1 (see DEVLOG Sec Research; scout reports at
       agent://EnchantScout, agent://ExoticPony, agent://CombatScout).
-- [x] AddKeyword at upgrade: safe — writes into materialized LocalKeywords directly; do NOT
+- [x] AddKeyword at upgrade: safe - writes into materialized LocalKeywords directly; do NOT
       clear the keyword cache after (re-materialization reads CanonicalKeywords and drops
       the added keyword).
 - [x] Card-level result-pile override exists: `GetResultLocationForCardPlay()` (ShiningStrike
-      precedent) — used for L1 draw-pile-top.
+      precedent) - used for L1 draw-pile-top.

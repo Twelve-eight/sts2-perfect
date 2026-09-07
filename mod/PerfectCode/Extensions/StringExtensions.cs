@@ -28,7 +28,7 @@ public static class StringExtensions
         path = Path.Join(MainFile.ResPath, "images", "enchantments", path);
         if (ResourceLoader.Exists(path)) return path;
 
-        // Engine's real missing-icon path (EnchantmentModel.MissingIconPath — no "packed/" segment).
+        // Engine's real missing-icon path (EnchantmentModel.MissingIconPath - no "packed/" segment).
         return "res://images/enchantments/missing_enchantment.png";
     }
 }

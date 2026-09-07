@@ -18,31 +18,31 @@ using Perfect.PerfectCode.Enchantments;
 namespace Perfect.PerfectCode.Cards;
 
 /// <summary>
-/// "Perfect" (完美) — colorless Attack, cost 2.
+/// "Perfect" (完美) - colorless Attack, cost 2.
 ///
 /// Base: 6 damage + 6 block; every upgrade level adds +2 base damage and +2 base block.
-/// Deck scaling (live, all combat piles — PlayerCombatState.AllCards):
+/// Deck scaling (live, all combat piles - PlayerCombatState.AllCards):
 ///   +2 damage per OTHER Attack, +2 block per OTHER Skill.
-///   (Out of combat the engine's CalculatedVar shows base only — same as engine
-///   PerfectedStrike in the library; accepted, DEVELOP.md §2.1.)
+///   (Out of combat the engine's CalculatedVar shows base only - same as engine
+///   PerfectedStrike in the library; accepted, DEVELOP.md Sec 2.1.)
 /// Power synergy: on play, every OTHER Power card in the combat piles has its effect triggered
-/// once (clone + free CardCmd.AutoPlay — the engine's own ImitationLearning pattern).
-/// Enchantment: pre-enchanted with PerfectEnchantment in AfterCreated ⇒ rejects all other
+/// once (clone + free CardCmd.AutoPlay - the engine's own ImitationLearning pattern).
+/// Enchantment: pre-enchanted with PerfectEnchantment in AfterCreated => rejects all other
 /// enchantments via the engine's one-enchantment CanEnchant rule.
 /// Upgrades: unlimited (MaxUpgradeLevel = int.MaxValue; Title auto-appends +N; every engine
 /// upgrade entrance gates on IsUpgradable so smith/events/relics keep offering it; MP binary
-/// serialization wraps the level modulo 256 — accepted).
+/// serialization wraps the level modulo 256 - accepted).
 ///
-/// Ladder (DEVELOP.md §1), cumulative — every reached level 2..N fires its feature on each play.
+/// Ladder (DEVELOP.md Sec 1), cumulative - every reached level 2..N fires its feature on each play.
 /// Kill rewards resolve even when the attack ends the combat (engine precedent: HandOfGreed /
 /// Sunder / KnockoutBlow do not gate on IsOverOrEnding):
 ///   L1  Innate + on top of draw pile after play.
 ///   slot s = (L-2)%5, cycle c = (L-2)/5:
-///   s0 debuff   — c0: Vulnerable 1 + Weak 1; c>=1: one stack of DebuffRoster[(c-1)%len].
-///   s1 vitality — +1 Energy next turn AND +5 dmg/blk growth this combat, per reached s1 level.
-///   s2 steal    — remove target's latest Buff, gain it yourself.
-///   s3 greed    — +50 gold.
-///   s4 finale   — c0: kill ⇒ attack transfers to each other enemy; c>=1: DonorRoster mechanic.
+///   s0 debuff   - c0: Vulnerable 1 + Weak 1; c>=1: one stack of DebuffRoster[(c-1)%len].
+///   s1 vitality - +1 Energy next turn AND +5 dmg/blk growth this combat, per reached s1 level.
+///   s2 steal    - remove target's latest Buff, gain it yourself.
+///   s3 greed    - +50 gold.
+///   s4 finale   - c0: kill => attack transfers to each other enemy; c>=1: DonorRoster mechanic.
 /// </summary>
 public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
 {
@@ -74,7 +74,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     //   PerfectDamage = PerfectDamageBase + PerfectDamageExtra * (other Attacks) [+ RampBonus]
     //   PerfectBlock  = PerfectBlockBase  + PerfectBlockExtra  * (other Skills)  [+ RampBonus]
     // RampBonus (L3+ growth) rides inside the bonus lambdas so they stay STATIC
-    // (non-static lambdas crash during reward-clone re-evaluation — DEVLOG lesson).
+    // (non-static lambdas crash during reward-clone re-evaluation - DEVLOG lesson).
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
         .. CustomCardModel.MakeCalculatedDamage("PerfectDamage", BaseDamage,
@@ -97,17 +97,17 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     /// <summary>
     /// Eternal: the card cannot be removed from the deck by any means (CardModel.IsRemovable
     /// is `!Keywords.Contains(Eternal)`, consumed by shop purge, rest-site removal, events and
-    /// transform effects). Perfect is, after all, perfect — it stays with you forever.
+    /// transform effects). Perfect is, after all, perfect - it stays with you forever.
     /// (User directive 2026-09-07.)
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Eternal];
 
     /// <summary>
     /// Strike AND Defend tags: Perfect counts as both, so effects that upgrade or operate on
     /// all Strikes / all Defends include it (user directive 2026-09-07). Tags are pure metadata
-    /// (CardTag.cs: "behavior-less metadata that other models use to look things up") — no
+    /// (CardTag.cs: "behavior-less metadata that other models use to look things up") - no
     /// engine code grants automatic behavior from tags, so this only widens lookup results.
     /// Note: most starter-card effects additionally gate on CardRarity.Basic, which we are not,
-    /// so PandorasBox/Tezcatara-style transforms still ignore us — matching vanilla colorless
+    /// so PandorasBox/Tezcatara-style transforms still ignore us - matching vanilla colorless
     /// SeekerStrike/UltimateDefend behavior.
     /// </summary>
     protected override HashSet<CardTag> CanonicalTags =>
@@ -122,7 +122,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         DynamicVars["PerfectBlockBase"].UpgradeValueBy(PerLevelBlock);
 
         // L1 adds Innate. AddKeyword writes into the (possibly just-materialized) LocalKeywords
-        // set directly — do NOT clear the keyword cache afterwards: re-materialization reads
+        // set directly - do NOT clear the keyword cache afterwards: re-materialization reads
         // CanonicalKeywords, which does not contain Innate, and would silently drop the keyword.
         if (CurrentUpgradeLevel == 1)
         {
@@ -161,7 +161,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
 
         // NOTE: no IsOverOrEnding early-exit after the attack. When the attack kills the last
         // enemy the flag flips during the attack await, but unconditional rewards (gold,
-        // next-turn energy, ramp) must still resolve — engine precedents (HandOfGreed / Sunder /
+        // next-turn energy, ramp) must still resolve - engine precedents (HandOfGreed / Sunder /
         // KnockoutBlow) pay kill rewards without gating on combat end. Slots that need a living
         // target or further attacks guard locally (IsAlive checks; AttackCommand's own internal
         // IsOverOrEnding checks; PowerCmd.Apply checks IsEnding itself).
@@ -170,7 +170,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         // AutoPlay checks IsOverOrEnding internally per clone).
         await TriggerPowerCards(choiceContext);
 
-        // Ladder — two passes:
+        // Ladder - two passes:
         // PASS 1 (steal first): all reached STEAL slots fire before any debuff is applied,
         // so debuffs never consume the target's Artifact stacks before the steal lands
         // (user directive 2026-09-07: e.g. 1 Vulnerable would eat 1 Artifact and the stolen
@@ -399,7 +399,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
 
     /// <summary>
     /// L1: after playing, go on TOP of the draw pile instead of discard
-    /// (ShiningStrike.GetResultLocationForCardPlay pattern — pile redirect, no manual Add).
+    /// (ShiningStrike.GetResultLocationForCardPlay pattern - pile redirect, no manual Add).
     /// </summary>
     protected override CardLocation GetResultLocationForCardPlay()
     {
@@ -418,7 +418,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     /// Inject the earned-features list into the description as {Features}. One loc key serves
     /// every level (engine has no per-level loc variants; Title appends +N by itself).
     /// Text is bilingual (LocManager.Instance.Language) and uses Godot rich-text [gold]
-    /// tags directly — SimpleLoc only converts loc-table text at load, never runtime strings.
+    /// tags directly - SimpleLoc only converts loc-table text at load, never runtime strings.
     /// Stacking slots show their per-play totals (not Distinct-ed single lines), capped at
     /// MaxFeatureLines with an "and N more" summary so infinite levels can't overflow the card.
     /// </summary>
@@ -519,7 +519,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         {
             shown = lines.Take(MaxFeatureLines).ToList();
             int rest = lines.Count - MaxFeatureLines;
-            shown.Add(zhs ? $"……以及另外 {rest} 条特性。" : $"...and {rest} more features.");
+            shown.Add(zhs ? $"......以及另外 {rest} 条特性。" : $"...and {rest} more features.");
         }
         // Leading newline separates the feature list from the base description sentence.
         return "\n" + string.Join("\n", shown);

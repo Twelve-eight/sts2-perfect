@@ -5,12 +5,12 @@ using Perfect.PerfectCode.Extensions;
 namespace Perfect.PerfectCode.Enchantments;
 
 /// <summary>
-/// "Perfect" — the enchantment Perfect carries from the moment it is created.
+/// "Perfect" - the enchantment Perfect carries from the moment it is created.
 ///
 /// The card comes pre-enchanted in AfterCreated() (Cards/Perfect.cs). Because the engine enforces
 /// one-enchantment-per-card (EnchantmentModel.CanEnchant rule: existing different-type enchantment
-/// ⇒ false; all engine enchantments are IsStackable=false), every other enchantment source
-/// (SelfHelpBook, RoyalStamp, BeautifulBracelet, WingCharm, ... — all pre-filter with CanEnchant)
+/// => false; all engine enchantments are IsStackable=false), every other enchantment source
+/// (SelfHelpBook, RoyalStamp, BeautifulBracelet, WingCharm, ... - all pre-filter with CanEnchant)
 /// can never touch it. We do not need to patch anything to "reject" them.
 ///
 /// The enchantment itself is intentionally inert in the numbers pipeline: the card's whole text

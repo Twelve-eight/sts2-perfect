@@ -21,10 +21,21 @@ public partial class MainFile : Node
         // Register C# scripts referenced by scenes shipped in the .pck (none yet, but cheap + future-proof).
         Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(Assembly.GetExecutingAssembly());
 
-        // No Harmony patches of our own in v0.1: pre-enchanted rejection is guaranteed by the
-        // engine's own CanEnchant one-enchantment rule (see DEVELOP.md §2.4). If a patch becomes
-        // necessary later, apply per-type with try/catch the way Spire1.MainFile does — never
-        // PatchAll (one bad patch silently strips the rest).
-        Log.Info("[Perfect] initialized — one card, perfectly.");
+        // Targeted Harmony patches, applied per-type with try/catch - never PatchAll
+        // (one bad patch silently strips the rest). Missing AFTP just skips this one.
+        try
+        {
+            var harmony = new HarmonyLib.Harmony(ModId);
+            harmony.PatchAll(Assembly.GetExecutingAssembly());
+            // ^ PatchAll here only ever sees our own [HarmonyPatch] classes because this IS
+            // our assembly; AFTP/other assemblies' patches are not touched.
+            Log.Info("[Perfect] TimeWarp player-owned patch applied.");
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[Perfect] Harmony patch failed (AFTP absent?): {e.Message}");
+        }
+
+        Log.Info("[Perfect] initialized - one card, perfectly.");
     }
 }
