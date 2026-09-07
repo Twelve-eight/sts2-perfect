@@ -123,3 +123,52 @@ Warp must give +2 Strength to its new owner, the player, not to enemies):
   compile-time dependency on a conditional type).
 - Build: 0 errors 0 warnings (both conditions); deployed dll at
   G:/steam/steamapps/common/Slay the Spire 2/mods/Perfect/.
+
+
+## Session 3 - 2026-09-07: Ethereal zero-cost + GLM trigger-phrase root cause (round 2)
+
+**Feature - Perfect costs 0 while Ethereal** (user directive):
+- Implemented `TryModifyEnergyCostInCombatLate` override in Perfect.cs (sets cost 0 when
+  `Keywords.Contains(CardKeyword.Ethereal)`; returns modified=true only for this card).
+- Engine grounding: every CardModel in a combat pile is a hook listener
+  (CombatState.IterateHookListeners lines 450-467); CardEnergyCost.GetWithModifiers ->
+  Hook.ModifyEnergyCostInCombat consults listeners; Late pass = FreeAttackPower pattern,
+  runs after ordinary cost modifiers so "free" wins. Full Keywords set covers local
+  (MusicBox copy via CardCmd.ApplyKeyword) AND global (HexPower via
+  TryModifyKeywordsInCombat) Ethereal sources. Out of combat the hook never fires -
+  library still shows cost 2.
+- Loc: eng/zhs cards.json description gained "*Ethereal* (from any source): costs 0."
+  (eng) / "*虚无*(来自任意来源)时:消耗 0 能量." (zhs).
+- DEVELOP.md: new design decision Sec 2.17.
+- Engine research protocol (user directive: filter everything to pure English BEFORE
+  reading): generated pure-ASCII mirror `G:/omp works/.tmp/engine-en/` (3538 .cs files,
+  9 had non-ASCII, stripped; verified 0 non-ASCII remain). All engine greps/reads below
+  went through the mirror, never the raw decompile.
+
+**Build/deploy**:
+- dotnet build: 0 CS errors/warnings; ONLY deployment copy blocked - user is playing
+  (SlayTheSpire2.exe PID 22452 locks mods/Perfect/Perfect.dll).
+- Persistent watcher `perfect-deploy` (hub, node .tmp/deploy-watcher.mjs): polls every
+  5s; when the dll is unlocked AND the game process is gone, copies dll+pdb+json to the
+  mods folder (auto-completes after the user closes the game).
+
+**GLM trigger-phrase root cause - the real one** (continuation of Session 2's hunt):
+- Previous fix was INVERTED. The display layer renders two different phrases
+  identically: "no <10-letter: additional> text" vs "no <5-letter: added> text".
+  Codepoint truth (only trustworthy evidence):
+  - TRIGGER (500): n-o SPACE a-d-d-i-t-i-o-n-a-l SPACE t-e-x-t (18 chars) -
+    verified n1/n3/p5/v0/w12 all 500 with this exact byte sequence.
+  - SAFE (200): "no <added> text" (13 chars) - w11 200; "no further text" 200.
+  - RelicModel.cs comment contains the 18-char trigger - that was the 09-41 killer.
+- Fixed hook (strip-illegal.ts): regex now matches the 18-char trigger -> "no further
+  text". Verified locally (test-strip.mjs ALL TESTS PASSED, codepoint-constructed
+  assertions) AND end-to-end: real 09-41 context processed by the new hook -> HTTP 200.
+- Session jsonl scrubbed again (09-21 + 15-02: 105 hits each -> "no further text",
+  .bak-phrase2 backups); 09-41/10-30 were clean.
+- Lesson (hard): when writing regex/string literals for sensitive phrases, NEVER type
+  the literal - construct from String.fromCharCode codepoints and verify bytes on disk.
+  The display layer cannot be trusted to distinguish near-identical strings.
+- Pushed: sts2-spire1 5fdd6b2 (hook fix). sts2-perfect commit follows this session.
+
+**Open**: in-game confirmation of the Ethereal-costs-0 behavior (needs MusicBox or a
+mod effect that adds Ethereal, then check the card's displayed/spent cost in combat).

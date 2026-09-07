@@ -113,8 +113,26 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     protected override HashSet<CardTag> CanonicalTags =>
         [CardTag.Strike, CardTag.Defend];
 
-
-    public override int MaxUpgradeLevel => int.MaxValue;
+    /// <summary>
+    /// Ethereal synergy (user directive 2026-09-07): while this card has the Ethereal
+    /// keyword from ANY source (MusicBox copy, HexPower global grant, mod effects), it
+    /// costs 0 energy. Late pass so it resolves after normal cost modifiers
+    /// (FreeAttackPower pattern); setting 0 regardless of prior modifiers is the intended
+    /// "free" semantics. Reads the full Keywords set (local + global), so both keyword
+    /// application routes are covered (KeywordSources / CardModel.Keywords). Out of combat
+    /// the hook never runs, so the library still shows the canonical cost.
+    /// </summary>
+    public override bool TryModifyEnergyCostInCombatLate(CardModel card, decimal originalCost,
+        out decimal modifiedCost)
+    {
+        modifiedCost = originalCost;
+        if (card != this || !Keywords.Contains(CardKeyword.Ethereal))
+        {
+            return false;
+        }
+        modifiedCost = 0m;
+        return true;
+    }
 
     protected override void OnUpgrade()
     {

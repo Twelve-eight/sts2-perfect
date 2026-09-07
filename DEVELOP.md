@@ -97,6 +97,16 @@ Slot math (level L >= 2): `slot = (L - 2) % 5` (0=debuff, 1=energy+grow, 2=steal
 16. **IDs**: namespace root `Perfect` => prefix `PERFECT-`. Card class `Perfect` -> `PERFECT-PERFECT`.
     Enchantment class `PerfectEnchantment` -> `PERFECT-PERFECT_ENCHANTMENT`.
 
+17. **Ethereal zero-cost (user directive 2026-09-07)**: `TryModifyEnergyCostInCombatLate`
+    override on the card itself - while `Keywords.Contains(CardKeyword.Ethereal)` (any
+    source: MusicBox copy, HexPower global grant, other mod effects), the card costs 0.
+    Engine grounding: cards in any combat pile are hook listeners
+    (`CombatState.IterateHookListeners` adds every CardModel, `CardEnergyCost.GetWithModifiers`
+    consults `Hook.ModifyEnergyCostInCombat` -> Late pass = FreeAttackPower pattern). Late
+    pass chosen so "free" wins over ordinary cost reducers. Reads the full `Keywords` set
+    (local + global via `KeywordSources.All`), so every Ethereal application route is
+    covered. Out of combat the hook never fires - library/collection still shows cost 2.
+
 ## 3. Contracts
 
 - Toolchain identical to sts2-spire1: .NET 9 SDK, Godot.NET.Sdk/4.5.1, BaseLib 3.4.5 NuGet,

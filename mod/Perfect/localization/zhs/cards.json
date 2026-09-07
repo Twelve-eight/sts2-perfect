@@ -1,4 +1,4 @@
 {
   "PERFECT-PERFECT.title": "完美",
-  "PERFECT-PERFECT.description": "造成 !PerfectDamage! 点伤害。获得 !PerfectBlock! 点 *格挡*。触发牌组中每张 *能力* 牌的效果。{Features}"
+  "PERFECT-PERFECT.description": "造成 !PerfectDamage! 点伤害.获得 !PerfectBlock! 点 *格挡*.触发牌组中每张 *能力* 牌的效果.*虚无*(来自任意来源)时:消耗 0 能量.{Features}"
 }
