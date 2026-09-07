@@ -99,8 +99,19 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     /// is `!Keywords.Contains(Eternal)`, consumed by shop purge, rest-site removal, events and
     /// transform effects). Perfect is, after all, perfect — it stays with you forever.
     /// (User directive 2026-09-07.)
-    /// </summary>
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Eternal];
+
+    /// <summary>
+    /// Strike AND Defend tags: Perfect counts as both, so effects that upgrade or operate on
+    /// all Strikes / all Defends include it (user directive 2026-09-07). Tags are pure metadata
+    /// (CardTag.cs: "behavior-less metadata that other models use to look things up") — no
+    /// engine code grants automatic behavior from tags, so this only widens lookup results.
+    /// Note: most starter-card effects additionally gate on CardRarity.Basic, which we are not,
+    /// so PandorasBox/Tezcatara-style transforms still ignore us — matching vanilla colorless
+    /// SeekerStrike/UltimateDefend behavior.
+    /// </summary>
+    protected override HashSet<CardTag> CanonicalTags =>
+        [CardTag.Strike, CardTag.Defend];
 
 
     public override int MaxUpgradeLevel => int.MaxValue;
