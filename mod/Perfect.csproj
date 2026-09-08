@@ -31,7 +31,7 @@
     <!-- Optional AFTP integration (TimeWarpPlayerOwnedPatch): compile only when the
          workshop AFTP dll is present, so the build never hard-depends on it. -->
     <PropertyGroup>
-        <AftpDll>$(Sts2Path)/workshop/content/2868840/3746969593/ActsFromThePast.dll</AftpDll>
+        <AftpDll>G:/steam/steamapps/workshop/content/2868840/3746969593/ActsFromThePast.dll</AftpDll>
     </PropertyGroup>
     <ItemGroup Condition="Exists('$(AftpDll)')">
         <Reference Include="ActsFromThePast">

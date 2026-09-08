@@ -456,7 +456,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         if (level >= 1)
         {
             lines.Add(zhs
-                ? "[gold]固有[/gold]。打出后置于抽牌堆顶部。"
+                ? "[gold]固有[/gold].打出后置于抽牌堆顶部."
                 : "[gold]Innate[/gold]. After playing, place on top of your draw pile.");
         }
         for (int lvl = 2; lvl <= level; lvl++)
@@ -469,35 +469,35 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
                     if (cycle == 0)
                     {
                         lines.Add(zhs
-                            ? "施加 1 层[gold]易伤[/gold]和 1 层[gold]虚弱[/gold]。"
+                            ? "施加 1 层[gold]易伤[/gold]和 1 层[gold]虚弱[/gold]."
                             : "Apply 1 [gold]Vulnerable[/gold] and 1 [gold]Weak[/gold].");
                     }
                     else
                     {
                         string debuff = DebuffName(DebuffRoster[(cycle - 1) % DebuffRoster.Length]);
                         lines.Add(zhs
-                            ? $"施加 1 层[gold]{debuff}[/gold]。"
+                            ? $"施加 1 层[gold]{debuff}[/gold]."
                             : $"Apply 1 [gold]{debuff}[/gold].");
                     }
                     break;
                 case 1:
                     lines.Add(zhs
-                        ? "下回合获得 1 点能量。本场战斗每次打出：伤害与格挡 +5。"
+                        ? "下回合获得 1 点能量.本场战斗每次打出:伤害与格挡 +5."
                         : "Next turn, gain 1 Energy. Each play this combat: +5 damage and +5 Block.");
                     break;
                 case 2:
                     lines.Add(zhs
-                        ? "移除目标的最近一个增益，转由你获得。"
+                        ? "移除目标的最近一个增益,转由你获得."
                         : "Remove the target's latest Buff and gain it yourself.");
                     break;
                 case 3:
-                    lines.Add(zhs ? "获得 50 金币。" : "Gain 50 gold.");
+                    lines.Add(zhs ? "获得 50 金币." : "Gain 50 gold.");
                     break;
                 case 4:
                     if (cycle == 0)
                     {
                         lines.Add(zhs
-                            ? "斩杀时，攻击传递至其余每个敌人。"
+                            ? "斩杀时,攻击传递至其余每个敌人."
                             : "On kill, the attack transfers to each other enemy.");
                     }
                     else
@@ -505,19 +505,19 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
                         lines.Add(donor(cycle) switch
                         {
                             0 => zhs
-                                ? "借用[gold]霸权[/gold]：下回合获得 2 点能量。"
+                                ? "借用[gold]霸权[/gold]:下回合获得 2 点能量."
                                 : "Borrowed [gold]Hegemony[/gold]: next turn, gain 2 Energy.",
                             1 => zhs
-                                ? "借用[gold]裂地[/gold]：斩杀时获得 3 点能量。"
+                                ? "借用[gold]裂地[/gold]:斩杀时获得 3 点能量."
                                 : "Borrowed [gold]Sunder[/gold]: on kill, gain 3 Energy.",
                             2 => zhs
-                                ? "借用[gold]击倒之拳[/gold]：斩杀时获得 5 颗星。"
+                                ? "借用[gold]击倒之拳[/gold]:斩杀时获得 5 颗星."
                                 : "Borrowed [gold]Knockout Blow[/gold]: on kill, gain 5 Stars.",
                             3 => zhs
-                                ? "借用[gold]贪婪之手[/gold]：斩杀时获得 50 金币。"
+                                ? "借用[gold]贪婪之手[/gold]:斩杀时获得 50 金币."
                                 : "Borrowed [gold]Hand of Greed[/gold]: on kill, gain 50 gold.",
                             4 => zhs
-                                ? "借用[gold]回响斩[/gold]：斩杀时攻击其余所有敌人。"
+                                ? "借用[gold]回响斩[/gold]:斩杀时攻击其余所有敌人."
                                 : "Borrowed [gold]Echoing Slash[/gold]: on kill, hit all other enemies.",
                             _ => "",
                         });
@@ -537,7 +537,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         {
             shown = lines.Take(MaxFeatureLines).ToList();
             int rest = lines.Count - MaxFeatureLines;
-            shown.Add(zhs ? $"......以及另外 {rest} 条特性。" : $"...and {rest} more features.");
+            shown.Add(zhs ? $"......以及另外 {rest} 条特性." : $"...and {rest} more features.");
         }
         // Leading newline separates the feature list from the base description sentence.
         return "\n" + string.Join("\n", shown);

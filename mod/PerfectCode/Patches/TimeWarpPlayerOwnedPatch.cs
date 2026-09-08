@@ -19,7 +19,7 @@ namespace Perfect.PerfectCode.Patches;
 /// identical countdown bookkeeping (increment, threshold check, reset, flash),
 /// same turn-end, but +2 Strength goes to the power's OWNER (the player) instead
 /// of enemies. Enemy-owned instances fall through to the original method.
-/// (User directive 2026-09-07: "时间扭曲......被转移后，施加的力量应当给予玩家".)
+/// (User directive 2026-09-07: "时间扭曲......被转移后,施加的力量应当给予玩家".)
 /// </summary>
 [HarmonyPatch(typeof(TimeWarpPower), nameof(TimeWarpPower.AfterCardPlayed))]
 public static class TimeWarpPlayerOwnedPatch
