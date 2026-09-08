@@ -1,0 +1,11 @@
+"workshopitem"
+{
+	"appid"		"2868840"
+	"contentfolder"		"G:\\omp works\\sts2-perfect\\workshop\\content"
+	"previewfile"		"G:\\omp works\\sts2-perfect\\workshop\\preview.png"
+	"visibility"		"0"
+	"title"		"Perfect (the card / 完美)"
+	"description"		"One colorless card: 6 damage + 6 block, infinitely upgradable, pre-enchanted so nothing else can enchant it. Full description on the item page."
+	"changenote"		"v0.2.0: unlimited upgrade levels (bugfix), BaseLib settings toggle, enchantment icon."
+	"publishedfileid"		""
+}

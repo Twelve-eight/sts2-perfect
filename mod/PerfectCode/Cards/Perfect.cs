@@ -102,6 +102,15 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Eternal];
 
     /// <summary>
+    /// Unlimited upgrades (user spec Sec 1). The base default is 1 - without this
+    /// override IsUpgradable goes false after the first smith visit, which is exactly
+    /// the "can't upgrade twice in one run" bug the user reported 2026-09-08. int.MaxValue
+    /// (not a smaller cap) so ladder slots keep cycling; CurrentUpgradeLevel setter also
+    /// gates on MaxUpgradeLevel, so this single override unblocks every entrance.
+    /// </summary>
+    public override int MaxUpgradeLevel => int.MaxValue;
+
+    /// <summary>
     /// Strike AND Defend tags: Perfect counts as both, so effects that upgrade or operate on
     /// all Strikes / all Defends include it (user directive 2026-09-07). Tags are pure metadata
     /// (CardTag.cs: "behavior-less metadata that other models use to look things up") - no
@@ -126,7 +135,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         out decimal modifiedCost)
     {
         modifiedCost = originalCost;
-        if (card != this || !Keywords.Contains(CardKeyword.Ethereal))
+        if (card != this || !PerfectConfig.EnablePerfect || !Keywords.Contains(CardKeyword.Ethereal))
         {
             return false;
         }
@@ -170,6 +179,16 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay play)
     {
+        if (!PerfectConfig.EnablePerfect)
+        {
+            // Master toggle off: play only the vanilla-numeric attack/block so an owned
+            // copy stays playable-but-inert (never bricked) while the card is disabled.
+            await DamageCmd.Attack(DamageVar).FromCard(this, play)
+                .Targeting(play.Target!)
+                .Execute(choiceContext);
+            await CommonActions.CardBlock(this, BlockVar, play);
+            return;
+        }
         // Core attack + block. Calculated vars carry deck scaling and this-combat ramp.
         await DamageCmd.Attack(DamageVar).FromCard(this, play)
             .Targeting(play.Target!)

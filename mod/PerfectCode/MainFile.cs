@@ -1,4 +1,5 @@
 using System.Reflection;
+using BaseLib.Config;
 using BaseLib.Patches.Localization;
 using Godot;
 using MegaCrit.Sts2.Core.Logging;
@@ -16,6 +17,8 @@ public partial class MainFile : Node
 
     public static void Initialize()
     {
+        // Settings -> Mod Settings page (BaseLib auto-UI).
+        ModConfigRegistry.Register(ModId, new PerfectConfig());
         // BaseLib SimpleLoc: enables !D!/!B!/*word* token conversion for our cards.json at load.
         SimpleLoc.EnableSimpleLoc(ModId);
         // Register C# scripts referenced by scenes shipped in the .pck (none yet, but cheap + future-proof).
