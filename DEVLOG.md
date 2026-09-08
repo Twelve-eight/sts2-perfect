@@ -172,3 +172,29 @@ Warp must give +2 Strength to its new owner, the player, not to enemies):
 
 **Open**: in-game confirmation of the Ethereal-costs-0 behavior (needs MusicBox or a
 mod effect that adds Ethereal, then check the card's displayed/spent cost in combat).
+## Session 4 (2026-09-09 03:2x) - v0.2.0: upgrade bug fix + settings page + workshop staging
+
+### MaxUpgradeLevel bug (user-reported "这张卡在这局不能多次升级了")
+The class comment claimed MaxUpgradeLevel = int.MaxValue but the override was never
+implemented - base default 1 meant IsUpgradable went false after the first upgrade.
+Added the actual `public override int MaxUpgradeLevel => int.MaxValue;`.
+
+### Feature parity with AutoAnthonyRelics (user order)
+- BaseLib settings page: PerfectConfig (SimpleModConfig) + registration in MainFile.
+  EnablePerfect toggle: gates offering (PerfectPoolGatePatch - postfix on
+  ColorlessCardPool.GetUnlockedCards removes the card from rewards/shops/transforms),
+  gates effects (OnPlay falls back to bare attack+block; Ethereal-cost-0 hook off).
+- Localized settings labels (zhs/eng settings_ui.json).
+- Enchantment icon already reworked to the card portrait (architect art) earlier today.
+- Workshop staging: VDF (new item), BBCode description, preview, content payload.
+  Publish blocked on Steam Guard code (steamcmd login requires a fresh code each
+  session; sentry does not persist on this machine - see .tmp/STEAMCMD-ACCESS.md).
+
+### Build note
+MainFile.cs namespace line was accidentally dropped during edits -> CS0246 on
+PerfectConfig; restored. Lesson: verify file structure after each using-block edit.
+
+### Other work this session (parallel track)
+- act4heart dolso.act4_heart.config keys_enable false -> true on all three local
+  accounts (user order: restore the three-key gate for act 4; it was disabled for
+  autoslay heart testing).
