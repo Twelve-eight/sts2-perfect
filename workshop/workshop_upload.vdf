@@ -5,7 +5,60 @@
 	"previewfile"		"G:\\omp works\\sts2-perfect\\workshop\\preview.png"
 	"visibility"		"0"
 	"title"		"Perfect (the card / 完美)"
-	"description"		"[h1]Perfect(完美)[/h1]\n\n一张无色卡:6 点伤害 + 6 点格挡,无限升级,出厂自带专属附魔(别的附魔再也碰不了它).\n[i]One colorless card: 6 damage + 6 block, infinitely upgradable, pre-enchanted so nothing else can enchant it.[/i]\n\n[hr]\n\n[h2]基础 / Base[/h2]\n\n[code]2 费 | 无色 攻击 | 罕见 | 指定敌人[/code]\n\n[list]\n[*]造成 6 点伤害,获得 6 点格挡\n[*]每升一级:+2 基础伤害 / +2 基础格挡(升级无上限)\n[*]卡组联动(实时):每张[b]其他攻击牌[/b] +2 伤害,每张[b]其他技能牌[/b] +2 格挡(计算战斗中全部牌堆)\n[*]打出时:每张[b]其他能力牌[/b]触发一次效果(仿模仿)\n[/list]\n\n[h2]升级天梯 / Upgrade ladder[/h2]\n\n每升一级累积点亮一节天梯,之后每次打出都会触发(累积,不替换):\n\n[list]\n[*][b]+1[/b] 天生 + 打出后回到抽牌堆顶\n[*][b]+2[/b] 施加 1 易伤 + 1 虚弱\n[*][b]+3[/b] 下回合 +1 能量,且本战斗内伤害/格挡成长 +5(永久叠加)\n[*][b]+4[/b] 偷取目标最新获得的增益,归你所有\n[*][b]+5[/b] +50 金币\n[*][b]+6[/b] 击杀时:攻击伤害转移到其余每个敌人身上\n[/list]\n\n[b]+7 及以后[/b]:天梯循环进阶 - 诅咒位轮换新 debuff(中毒 / 脆弱 / 无法格挡 / 缩小 / 紧束),成长位叠加,终结位启用捐献者机制.越升越强,没有尽头.\n\n[h2]附魔 / Enchantment[/h2]\n\n出生自带 [b]Perfect 附魔[/b],利用引擎一卡一附魔规则拒绝一切其他附魔 - 路上的附魔事件永远不会再砸到它头上.\n\n[hr]\n\n[h2]前置依赖 / Requirements[/h2]\n\n[list]\n[*][b]必须[/b]:[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127]BaseLib[/url]\n[/list]\n\n[b]重要 - BaseLib 版本提示 / Important - BaseLib version note[/b]\n\n创意工坊的 BaseLib 更新经常落后于官方 GitHub.游戏版本更新后,如果工坊版 BaseLib 报错或本 mod 无法加载,请前往 GitHub 下载最新版:\n[list]\n[*][url=https://github.com/Alchyr/BaseLib-StS2/releases]GitHub Releases(推荐 / recommended)[/url] - 最新正式版\n[*]安装方法:下载 zip,解压到 [code]Slay the Spire 2/mods/[/code],并[b]取消订阅工坊版 BaseLib[/b](避免双加载)\n[/list]\n\n[i]The Workshop BaseLib often lags behind the official GitHub. If BaseLib errors after a game update, grab the latest release from GitHub (link above), unzip into the mods folder, and unsubscribe from the Workshop copy to avoid double-loading.[/i]"
+	"description"		"[h1]Perfect(完美)[/h1]
+
+一张无色卡:6 点伤害 + 6 点格挡,无限升级,出厂自带专属附魔(别的附魔再也碰不了它).
+[i]One colorless card: 6 damage + 6 block, infinitely upgradable, pre-enchanted so nothing else can enchant it.[/i]
+
+[hr]
+
+[h2]基础 / Base[/h2]
+
+[code]2 费 | 无色 攻击 | 罕见 | 指定敌人[/code]
+
+[list]
+[*]造成 6 点伤害,获得 6 点格挡
+[*]每升一级:+2 基础伤害 / +2 基础格挡(升级无上限)
+[*]卡组联动(实时):每张[b]其他攻击牌[/b] +2 伤害,每张[b]其他技能牌[/b] +2 格挡(计算战斗中全部牌堆)
+[*]打出时:每张[b]其他能力牌[/b]触发一次效果(仿模仿)
+[/list]
+
+[h2]升级天梯 / Upgrade ladder[/h2]
+
+每升一级累积点亮一节天梯,之后每次打出都会触发(累积,不替换):
+
+[list]
+[*][b]+1[/b] 天生 + 打出后回到抽牌堆顶
+[*][b]+2[/b] 施加 1 易伤 + 1 虚弱
+[*][b]+3[/b] 下回合 +1 能量,且本战斗内伤害/格挡成长 +5(永久叠加)
+[*][b]+4[/b] 偷取目标最新获得的增益,归你所有
+[*][b]+5[/b] +50 金币
+[*][b]+6[/b] 击杀时:攻击伤害转移到其余每个敌人身上
+[/list]
+
+[b]+7 及以后[/b]:天梯循环进阶 - 诅咒位轮换新 debuff(中毒 / 脆弱 / 无法格挡 / 缩小 / 紧束),成长位叠加,终结位启用捐献者机制.越升越强,没有尽头.
+
+[h2]附魔 / Enchantment[/h2]
+
+出生自带 [b]Perfect 附魔[/b],利用引擎一卡一附魔规则拒绝一切其他附魔 - 路上的附魔事件永远不会再砸到它头上.
+
+[hr]
+
+[h2]前置依赖 / Requirements[/h2]
+
+[list]
+[*][b]必须[/b]:[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127]BaseLib[/url]
+[/list]
+
+[b]重要 - BaseLib 版本提示 / Important - BaseLib version note[/b]
+
+创意工坊的 BaseLib 更新经常落后于官方 GitHub.游戏版本更新后,如果工坊版 BaseLib 报错或本 mod 无法加载,请前往 GitHub 下载最新版:
+[list]
+[*][url=https://github.com/Alchyr/BaseLib-StS2/releases]GitHub Releases(推荐 / recommended)[/url] - 最新正式版
+[*]安装方法:下载 zip,解压到 [code]Slay the Spire 2/mods/[/code],并[b]取消订阅工坊版 BaseLib[/b](避免双加载)
+[/list]
+
+[i]The Workshop BaseLib often lags behind the official GitHub. If BaseLib errors after a game update, grab the latest release from GitHub (link above), unzip into the mods folder, and unsubscribe from the Workshop copy to avoid double-loading.[/i]"
 	"changenote"		"v0.2.1: settings hover descriptions now resolve (key format .hover.desc), version manifest bumped."
 	"publishedfileid"		"3798201953"
 }
