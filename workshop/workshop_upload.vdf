@@ -59,6 +59,6 @@
 [/list]
 
 [i]The Workshop BaseLib often lags behind the official GitHub. If BaseLib errors after a game update, grab the latest release from GitHub (link above), unzip into the mods folder, and unsubscribe from the Workshop copy to avoid double-loading.[/i]"
-	"changenote"		"v0.2.1: settings hover descriptions now resolve (key format .hover.desc), version manifest bumped."
+	"changenote"		"v0.2.2: Chemical X synergy - Perfect gains the Increase value (+2) to damage and block while its owner holds Chemical X."
 	"publishedfileid"		"3798201953"
 }

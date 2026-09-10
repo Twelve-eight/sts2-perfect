@@ -78,9 +78,9 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
         .. CustomCardModel.MakeCalculatedDamage("PerfectDamage", BaseDamage,
-            static (card, _) => DeckAttackBonus(card) + card.DynamicVars["RampBonus"].BaseValue),
+            static (card, _) => DeckAttackBonus(card) + ChemicalXBonus(card) + card.DynamicVars["RampBonus"].BaseValue),
         .. CustomCardModel.MakeCalculatedBlock("PerfectBlock", BaseBlock,
-            static (card, _) => DeckSkillBonus(card) + card.DynamicVars["RampBonus"].BaseValue),
+            static (card, _) => DeckSkillBonus(card) + ChemicalXBonus(card) + card.DynamicVars["RampBonus"].BaseValue),
         new IntVar("RampBonus", 0),
     ];
 
@@ -91,6 +91,24 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     private static decimal DeckSkillBonus(CardModel card)
         => card.Owner?.PlayerCombatState?.AllCards.Count(c => c != card && c.Type == CardType.Skill)
            * PerSkillBonus ?? 0m;
+
+    /// <summary>
+    /// ChemicalX synergy (user directive 2026-09-11): while the owner holds Chemical X,
+    /// Perfect's damage AND block each gain the relic's Increase value (default +2).
+    /// Chemical X natively only modifies X values (ModifyXValue, gated on CostsX /
+    /// HasStarCostX in CardModel.ResolveEnergyXValue/ResolveStarXValue) - Perfect is a
+    /// fixed 2-cost card and never passes that gate, so we read the relic's Increase
+    /// DynamicVar directly. Out of combat Owner.PlayerCombatState is null and the bonus
+    /// reads 0, matching the other deck-synergy bonuses.
+    /// </summary>
+    private static decimal ChemicalXBonus(CardModel card)
+    {
+        var owner = card.Owner;
+        if (owner?.PlayerCombatState == null)
+            return 0m;
+        var chemicalX = owner.Relics.FirstOrDefault(r => r is MegaCrit.Sts2.Core.Models.Relics.ChemicalX);
+        return chemicalX?.DynamicVars["Increase"].BaseValue ?? 0m;
+    }
 
     // ---- keywords -----------------------------------------------------------------------
 
