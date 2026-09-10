@@ -1,4 +1,4 @@
 {
   "PERFECT-ENABLE_PERFECT.title": "启用完美卡",
-  "PERFECT-ENABLE_PERFECT.hoverTip": "关闭后:完美不再出现在奖励/商店/转化中;已拥有的副本只造成基础伤害与格挡,其余效果全部停用."
+  "PERFECT-ENABLE_PERFECT.hover.desc": "关闭后:完美不再出现在奖励/商店/转化中;已拥有的副本只造成基础伤害与格挡,其余效果全部停用."
 }

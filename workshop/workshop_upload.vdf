@@ -6,6 +6,6 @@
 	"visibility"		"0"
 	"title"		"Perfect (the card / 完美)"
 	"description"		"One colorless card: 6 damage + 6 block, infinitely upgradable, pre-enchanted so nothing else can enchant it. Full description on the item page."
-	"changenote"		"v0.2.0: unlimited upgrade levels (bugfix), BaseLib settings toggle, enchantment icon."
+	"changenote"		"v0.2.1: settings hover descriptions now resolve (key format .hover.desc), version manifest bumped."
 	"publishedfileid"		"3798201953"
 }

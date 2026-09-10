@@ -1,4 +1,4 @@
 {
   "PERFECT-ENABLE_PERFECT.title": "Enable Perfect",
-  "PERFECT-ENABLE_PERFECT.hoverTip": "When off: Perfect stops appearing in rewards/shops/transforms; owned copies deal only base damage and block, all other effects disabled."
+  "PERFECT-ENABLE_PERFECT.hover.desc": "When off: Perfect stops appearing in rewards/shops/transforms; owned copies deal only base damage and block, all other effects disabled."
 }

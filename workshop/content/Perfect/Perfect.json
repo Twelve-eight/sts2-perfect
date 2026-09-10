@@ -3,7 +3,7 @@
   "name": "Perfect",
   "author": "omp",
   "description": "Adds the colorless attack card Perfect: a card so perfect it refuses to be enchanted by anything but itself.",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "min_game_version": "0.111.0",
   "has_pck": true,
   "has_dll": true,
