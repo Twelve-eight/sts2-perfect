@@ -1,0 +1,51 @@
+[h1]Perfect[/h1]
+
+One colorless card: 6 damage + 6 block, infinitely upgradable, and pre-enchanted with its own exclusive enchantment so nothing else can ever enchant it.
+
+[hr]
+
+[h2]Base[/h2]
+
+[code]2 cost | Colorless Attack | Uncommon | Target enemy[/code]
+
+[list]
+[*]Deal 6 damage and gain 6 block
+[*]Each upgrade level: +2 base damage / +2 base block (no upgrade cap)
+[*]Deck synergy (live): +2 damage per [b]other Attack[/b] and +2 block per [b]other Skill[/b] in your combat piles
+[*]On play: every [b]other Power card[/b] in your combat piles triggers its effect once (an Imitation-style cascade)
+[/list]
+
+[h2]Upgrade ladder[/h2]
+
+Every upgrade level cumulatively lights up one more ladder step that fires on each subsequent play (cumulative, never replaced):
+
+[list]
+[*][b]+1[/b] Innate + returns to the top of your draw pile after play
+[*][b]+2[/b] Apply 1 Vulnerable + 1 Weak
+[*][b]+3[/b] +1 energy next turn, and +5 damage/block growth this combat (stacks permanently)
+[*][b]+4[/b] Steal the target's most recent Buff and gain it yourself
+[*][b]+5[/b] +50 gold
+[*][b]+6[/b] On kill: the attack's damage transfers to each remaining enemy
+[/list]
+
+[b]+7 and beyond[/b]: the ladder cycles into advanced tiers - the debuff slot rotates new debuffs (Poison / Frail / No Block / Shrink / Constrict), the growth slot keeps stacking, and the finale slot unlocks the donor mechanic. It only gets stronger, without end.
+
+[h2]Enchantment[/h2]
+
+Born with the [b]Perfect enchantment[/b], which uses the engine's one-enchantment-per-card rule to reject every other enchantment - enchantment events will never land on it again.
+
+[hr]
+
+[h2]Requirements[/h2]
+
+[list]
+[*][b]Required[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127]BaseLib[/url]
+[/list]
+
+[b]Important - BaseLib version note[/b]
+
+The Workshop BaseLib often lags behind the official GitHub. If BaseLib errors after a game update or this mod fails to load, get the latest version from GitHub:
+[list]
+[*][url=https://github.com/Alchyr/BaseLib-StS2/releases]GitHub Releases (recommended)[/url] - latest official build
+[*]Install: download the zip, extract into [code]Slay the Spire 2/mods/[/code], and [b]unsubscribe from the Workshop BaseLib[/b] (avoids double-loading)
+[/list]
