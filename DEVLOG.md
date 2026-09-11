@@ -198,3 +198,19 @@ PerfectConfig; restored. Lesson: verify file structure after each using-block ed
 - act4heart dolso.act4_heart.config keys_enable false -> true on all three local
   accounts (user order: restore the three-key gate for act 4; it was disabled for
   autoslay heart testing).
+
+## Session 5 - 2026-09-12 (状态盘点)
+
+### 文档同步
+- DEVELOP.md 头部 Scout 报告列表: CombatScout 标为 pending, 但第 6 节已记录
+  agent://CombatScout 已交付; 已改为已交付.
+- DEVELOP.md 第 6 节开放问题: 补充 2026-09-12 状态 - 游戏内获取/打出仍未覆盖,
+  归档的 autoslay 局没有抽到这张无色牌, 仍需人工验证.
+
+### 仓库状态
+HEAD 53f3e5d (v0.2.2 Chemical X 协同), 工作树干净, 与 origin 同步.
+manifest version 0.2.2 / min_game_version 0.111.0.
+
+### 未记入 DEVLOG 的提交 (仅记录, 不追溯改写)
+d389597 / 3cb8a8b / 82a1ed2 / 53f3e5d 四次提交 (v0.2.1 / v0.2.2 阶段) 没有对应的
+DEVLOG 条目; 本次只补记状态, 不回溯编造当时的推理过程.

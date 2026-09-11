@@ -3,7 +3,7 @@
 > Authoritative design + contracts. Chronological log -> `DEVLOG.md`. Shared conventions -> `../AGENTS.md`.
 > Engine facts cited from `../sts2-spire1/research/engine-dllsrc/` (decompiled StS2 v0.111.x) and
 > BaseLib v3.4.5 source `../sts2-spire1/research/BaseLib-StS2/`. Scout reports: UpgradeScout
-> (agent://ExoticPony), EnchantScout (agent://EnchantScout), CombatScout (pending).
+> (agent://ExoticPony), EnchantScout (agent://EnchantScout), CombatScout (agent://CombatScout).
 
 ## 0. One-liner
 
@@ -151,6 +151,9 @@ G:/omp works/sts2-perfect/
 
 - [ ] In-game acquisition + play of the card (draft/shop hit in a normal or autoslay run) -
       user-verifiable; all mechanics code-reviewed against engine sources.
+      Status 2026-09-12: still not covered. The autoslay harness never picked the card up in
+      the archived runs (it is a colorless pool card and the smoke seeds did not roll it), so
+      the last mile remains a manual check.
 - [x] Research questions resolved session 1 (see DEVLOG Sec Research; scout reports at
       agent://EnchantScout, agent://ExoticPony, agent://CombatScout).
 - [x] AddKeyword at upgrade: safe - writes into materialized LocalKeywords directly; do NOT
