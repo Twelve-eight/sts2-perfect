@@ -214,3 +214,36 @@ manifest version 0.2.2 / min_game_version 0.111.0.
 ### 未记入 DEVLOG 的提交 (仅记录, 不追溯改写)
 d389597 / 3cb8a8b / 82a1ed2 / 53f3e5d 四次提交 (v0.2.1 / v0.2.2 阶段) 没有对应的
 DEVLOG 条目; 本次只补记状态, 不回溯编造当时的推理过程.
+
+---
+
+## 2026-09-12 (夜) astra-advice 项 6+7 修复 (主会话单线)
+
+### 项 6: 池门控补丁目标 + PatchAll 连坐
+
+- **缺陷**: 门控补丁声明在 `ColorlessCardPool.GetUnlockedCards`, 但该方法实际
+  声明于基类 `CardPoolModel` (dllsrc CardPoolModel.cs:101, 非 virtual, 派生池
+  无覆盖) → Harmony 报 Undefined target method; MainFile 的单个
+  `PatchAll()` + 单 try/catch 让这一处失败**连坐丢弃全部补丁**, 且日志统一
+  口径为 "AFTP absent?", 掩盖了池门控从未安装的事实。
+- **修复**:
+  - 目标改为 `CardPoolModel.GetUnlockedCards` (覆盖所有池; Perfect 只经无色池
+    出现, 对其他池过滤为空操作)。
+  - MainFile 改为逐类安装 (Spire1/东尼遗物模式): 每类独立 try/catch, 失败日志
+    指名类与被停用的能力, 不再合并口径。
+- **验证**: 隔离构建 0 错误, 已部署实机。门控生效场景 (开关关闭 → 奖励/商店/
+  事件不再出现 Perfect, 已持有副本无行为) 需实机确认。
+
+### 项 7: Time Warp prefix 丢 Task + 同步阻塞
+
+- **缺陷**: 钩子返回 Task, prefix 跳过原方法却**不赋 __result** → 首次触发时
+  调用方 await 到 null; 且在触发时用 `GetAwaiter().GetResult()` 同步等待
+  PowerCmd (其续链可能经引擎 timer/effects), 在引擎自己的 await 管线内阻塞。
+- **修复**: `ref Task __result` 两条跳过路径都赋值 (未触发 = CompletedTask;
+  触发 = 完整异步流程); 触发改为真异步 `PlayerOwnedTriggerAsync`, 调用方
+  await 到全部效果完成, 无线程被停泊。反馈链与原版逐项对齐 (重置/闪光/
+  time_warp 音效/金框/TimeWarpTurnEndEffect vfx/EndTurn 不 await——与原版
+  语义一致); 唯一差异仍是力量给 power 持有者 (用户指令 2026-09-07)。
+- **验证**: 隔离构建 0 错误。修复后该路径首次开始真正执行 (项 6 修好前它
+  根本装不上), 实机验收: 玩家持有 Time Warp 打满 12 张 → 回合结束 + 玩家
+  +2 力量, 无 null Task / 无死锁。

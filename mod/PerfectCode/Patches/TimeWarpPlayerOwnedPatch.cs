@@ -1,9 +1,13 @@
+using System.Threading.Tasks;
+using ActsFromThePast;
 using ActsFromThePast.Powers;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Nodes.Rooms;
 
 namespace Perfect.PerfectCode.Patches;
 
@@ -15,10 +19,24 @@ namespace Perfect.PerfectCode.Patches;
 /// Time Eater holding the power. When Perfect steals Time Warp onto the player,
 /// that enemy-strength grant is inverted against the thief.
 ///
-/// This prefix fully re-implements the trigger for player-owned instances -
-/// identical countdown bookkeeping (increment, threshold check, reset, flash),
-/// same turn-end, but +2 Strength goes to the power's OWNER (the player) instead
-/// of enemies. Enemy-owned instances fall through to the original method.
+/// TASK FIX (astra-advice item 7, 2026-09-12): the hook returns Task and this
+/// prefix skips the original (return false) - a skipped Task hook MUST assign
+/// __result, or the first trigger hands the caller a null Task to await. The
+/// old code neither assigned __result nor provided one.
+///
+/// ASYNC FIX (same item): the old trigger blocked on
+/// PowerCmd.Apply(...).GetAwaiter().GetResult() from inside the hook. Apply's
+/// chain can resume through engine timers/effects, so blocking the hook thread
+/// inside the engine's own await pipeline risks deadlock. The trigger is now a
+/// real async flow whose Task IS the hook result: the engine awaits the full
+/// effect (turn end + strength) before continuing, no thread is parked.
+///
+/// Countdown bookkeeping and feedback mirror the original exactly (increment,
+/// threshold, reset, flash, time-warp audio/gold flash/vfx); only the strength
+/// TARGET differs: +2 Strength goes to the power's OWNER (the player) instead
+/// of enemies. EndTurn stays fire-and-forget because the original fires it
+/// without awaiting (semantic preservation). Enemy-owned instances fall through
+/// to the original method.
 /// (User directive 2026-09-07: "时间扭曲......被转移后,施加的力量应当给予玩家".)
 /// </summary>
 [HarmonyPatch(typeof(TimeWarpPower), nameof(TimeWarpPower.AfterCardPlayed))]
@@ -29,7 +47,7 @@ public static class TimeWarpPlayerOwnedPatch
     private const string CardCountKey = "CardCount";
     private const string CountdownKey = "Countdown";
 
-    public static bool Prefix(TimeWarpPower __instance, PlayerChoiceContext choiceContext)
+    public static bool Prefix(TimeWarpPower __instance, PlayerChoiceContext choiceContext, ref Task __result)
     {
         if (!__instance.Owner.IsPlayer)
         {
@@ -43,33 +61,37 @@ public static class TimeWarpPlayerOwnedPatch
         __instance.InvokeDisplayAmountChanged();
         if (cardCount.IntValue < __instance.DynamicVars[CountdownKey].IntValue)
         {
-            return false; // not triggered yet; skip original (would re-increment)
+            __result = Task.CompletedTask; // not triggered yet; skip original (would re-increment)
+            return false;
         }
 
-        PlayerOwnedTrigger(__instance, choiceContext);
-        return false; // skip original
+        __result = PlayerOwnedTriggerAsync(__instance, choiceContext);
+        return false; // skip original; the engine awaits our full flow
     }
 
-    private static void PlayerOwnedTrigger(TimeWarpPower power, PlayerChoiceContext choiceContext)
+    private static async Task PlayerOwnedTriggerAsync(TimeWarpPower power, PlayerChoiceContext choiceContext)
     {
         try
         {
-            // Countdown reset + flash, same as original.
+            // Countdown reset + feedback, same as the original trigger.
             power.DynamicVars[CardCountKey].BaseValue = 0m;
             power.InvokeDisplayAmountChanged();
             power.Flash();
+            AFTPModAudio.Play("time_eater", "time_warp");
+            BorderFlashEffect.PlayGold();
+            var effect = TimeWarpTurnEndEffect.Create();
+            NCombatRoom.Instance?.CombatVfxContainer.AddChildSafely(effect);
 
-            // Turn end: same as original - every player's turn ends.
+            // Turn end: same as original - every player's turn ends. The
+            // original fires EndTurn without awaiting; mirrored.
             foreach (var player in power.Owner.CombatState.Players)
             {
-                PlayerCmd.EndTurn(player, false, null);
+                PlayerCmd.EndTurn(player, false);
             }
 
             // Strength: to the power's owner (the player), not to enemies.
-            // Synchronous wait is safe here: Godot mono has no SynchronizationContext,
-            // so the task continuation runs on the thread pool, not the game thread.
-            PowerCmd.Apply<StrengthPower>(choiceContext, power.Owner,
-                StrengthAmount, power.Owner, null, false).GetAwaiter().GetResult();
+            await PowerCmd.Apply<StrengthPower>(choiceContext, power.Owner,
+                StrengthAmount, power.Owner, null);
         }
         catch (Exception e)
         {

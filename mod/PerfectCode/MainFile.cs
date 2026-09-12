@@ -24,20 +24,32 @@ public partial class MainFile : Node
         // Register C# scripts referenced by scenes shipped in the .pck (none yet, but cheap + future-proof).
         Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(Assembly.GetExecutingAssembly());
 
-        // Targeted Harmony patches, applied per-type with try/catch - never PatchAll
-        // (one bad patch silently strips the rest). Missing AFTP just skips this one.
-        try
+        // Per-class Harmony installer (astra-advice item 6, 2026-09-12): the old
+        // single PatchAll inside one try/catch meant the FIRST failing patch
+        // class aborted every subsequent one - when AFTP is absent the TimeWarp
+        // class cannot resolve its target and the pool gate silently died with
+        // it, logged only as a blanket "AFTP absent?" line. Each class now
+        // installs (or fails) independently and the failure names the class and
+        // the capability that is disabled - failures stay where they happened.
+        var harmony = new HarmonyLib.Harmony(ModId);
+        int patchedClasses = 0;
+        foreach (var type in Assembly.GetExecutingAssembly().GetTypes())
         {
-            var harmony = new HarmonyLib.Harmony(ModId);
-            harmony.PatchAll(Assembly.GetExecutingAssembly());
-            // ^ PatchAll here only ever sees our own [HarmonyPatch] classes because this IS
-            // our assembly; AFTP/other assemblies' patches are not touched.
-            Log.Info("[Perfect] TimeWarp player-owned patch applied.");
+            if (type.GetCustomAttributes(typeof(HarmonyLib.HarmonyPatch), false).Length == 0)
+            {
+                continue;
+            }
+            try
+            {
+                harmony.CreateClassProcessor(type).Patch();
+                patchedClasses++;
+            }
+            catch (Exception e)
+            {
+                Log.Error($"[Perfect] Harmony patch class {type.Name} failed and its capability is DISABLED: {e.Message}");
+            }
         }
-        catch (Exception e)
-        {
-            Log.Error($"[Perfect] Harmony patch failed (AFTP absent?): {e.Message}");
-        }
+        Log.Info($"[Perfect] Harmony: {patchedClasses} patch class(es) applied.");
 
         Log.Info("[Perfect] initialized - one card, perfectly.");
     }
