@@ -77,3 +77,15 @@ REPRO: 用真实构建 patch 手动挂到实际 AFTP.AfterCardPlayed, 构造 own
 4. 更新 DEVELOP/DEVLOG 当前摘要, 保留用户实测事实, 不继续把已确定的 Harmony failure 放进 "噪声不再报告".
 
 证据: `probe-results.json` 的 perfect-patch-targets/perfect-await-result; `historical-startup-evidence.txt`; `build-results.json`. 所有建议未在本轮部署或发布.
+
+## 附录: 把挂载成功与钩子执行正确分成两道门
+
+通用流程见 [总建议附录](../astra-advice.md). 本卡正常玩法已有用户正面观察, 不能因此推广成所有可选钩子已验证, 也不能因可选钩子有错否定那条观察.
+
+1. 先确认实际 MethodInfo/declaring type/签名, 再确认 Harmony patch info, 最后调用目标. 三者缺一, 都可能出现 "实现写了但用户永远走不到".
+2. 对返回 Task 的 prefix 逐返回路径检查. 未达到阈值时同样必须返回可等待结果; "没有要做的效果" 不等于可以返回 null. Postfix/包装器则必须把原 Task 的完成义务保留下来.
+3. 对同步等待追到完成者. 即使没有 SynchronizationContext, SceneTreeTimer 仍需要场景树推进; 不能从线程池可以运行推导主循环可以被堵住.
+4. 修入口失败后列出刚刚变得可达的函数. 本项目是先前池补丁安装失败可能挡住 Time Warp, 修好前门必须再测后门, 不能仅看到初始化不报错就发布.
+5. 开关的名字不是语义. 从获得池, 费用, OnPlay, 结果牌堆, 关键词五个消费者分别检查, 让 "关闭" 的产品定义一致, 不靠一个 if 宣称全卡 inert.
+
+最短复验: 真正按特性挂载全部补丁 -> player-owned 第一次出牌可 await -> 阈值前/阈值/重置后的下一次 -> 正常速度与 Instant 对照 -> enemy-owned 不变. 最后才恢复完整游戏场景, 记录哪条用户体验已被重新覆盖.
