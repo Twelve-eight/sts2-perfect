@@ -1,3 +1,9 @@
+## 第二轮复审 (2026-09-13)
+
+当前隔离构建 exit 0, 1 warning/0 error. 当前 binary probe 对 `PerfectPoolGatePatch` 和 `Time Warp-player Owned Patch` 均以真实目标运行 ClassProcessor, 两者各安装 1 个方法; player-owned 首次调用也返回非 null Task. 因此上一轮两项局部缺陷在隔离层闭合, 但尚未做真实战斗.
+
+仍需覆盖: 12 次出牌阈值,正常/Fast/Instant 模式,敌方持有对照, AFTP 存在/缺失,以及 `Enabled=false` 对获得池/已有卡行为的产品语义. 初始化日志不能替代这些观察.
+
 # Astra advice - Perfect
 
 日期: 2026-09-12. 主会话单线评估. PT3 明确记载用户已实测且觉得效果良好; 尊重这条实际观察, 不把旧 DEVELOP 的 "从未打出" 当当前状态. 本轮问题集中在配置池门控/可选 Time Warp 补丁, 不等于说这张卡所有机制都坏了.
