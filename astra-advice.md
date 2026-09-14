@@ -1,8 +1,20 @@
-## 第二轮复审 (2026-09-13)
+## 第四轮复审 (2026-09-14): 可选依赖发现仍在异常边界外
 
-当前隔离构建 exit 0, 1 warning/0 error. 当前 binary probe 对 `PerfectPoolGatePatch` 和 `Time Warp-player Owned Patch` 均以真实目标运行 ClassProcessor, 两者各安装 1 个方法; player-owned 首次调用也返回非 null Task. 因此上一轮两项局部缺陷在隔离层闭合, 但尚未做真实战斗.
+### P1 PERF-R4-01: AFTP 缺席/后加载仍中断整个扫描
 
-仍需覆盖: 12 次出牌阈值,正常/Fast/Instant 模式,敌方持有对照, AFTP 存在/缺失,以及 `Enabled=false` 对获得池/已有卡行为的产品语义. 初始化日志不能替代这些观察.
+`REPRO_ISOLATED`. 当前产品源码未变, 继续绑定第三轮受控 Perfect build. 在未加载 AFTP 的独立 CLR 进程执行生产相同的 `GetTypes -> GetCustomAttributes(HarmonyPatch,false)` preflight, 扫过 PerfectPoolGatePatch 后, 可选 Time Warp patch 特性解析抛 `FileNotFoundException: ActsFromThePast`.
+
+位置: `mod/PerfectCode/MainFile.cs:36-44`. 属性解析在每类 try 外, 因此第三轮 "逐类失败已隔离" 只覆盖 Patch, 没覆盖发现阶段. 本轮只运行 preflight, 没执行 Initialize/ScriptManagerBridge/游戏; 独立报告也记录测试副本曾靠添加 AFTP manifest 硬依赖改变加载顺序, 当前产品 manifest 仍仅依赖 BaseLib.
+
+建议维持可选设计: 依赖就绪后解析对应目标, 发现和安装全程置于能力级失败边界, AFTP 缺席不影响基础卡/池门控. 不通过把可选包改成硬依赖隐藏问题, 除非用户明确改变产品契约. 验收 AFTP 缺席/先加载/后加载三种环境和基础卡可用性.
+
+证据: [perfect-optional-preflight.json](../astra-advice-evidence/2026-09-14/round4/perfect-optional-preflight.json). 12-card threshold 和完整战斗仍未运行. 以下第三轮局部成功不等于入口所有阶段安全.
+
+## 第三轮复审 (2026-09-14)
+
+当前隔离构建 exit 0, 1 warning/0 error. 当前 DLL 回归夹具证明 `PerfectPoolGatePatch` 和玩家持有 Time Warp 目标各安装 1 个方法, 首次玩家调用返回非 null Task, 计数从 0 到 1; 证据 `../astra-advice-evidence/2026-09-14/binary-recheck.json`. 这关闭上一轮两个局部隔离缺陷, 不等于 12 次出牌阈值或真实战斗闭合.
+
+仍未运行 12 次出牌, 正常/Fast/Instant, 敌方持有, AFTP 缺席和开关切换. 构建警告位于 `Time Warp-player Owned Patch.cs:87`, 也未在真实 CardPlay 上验证.
 
 # Astra advice - Perfect
 

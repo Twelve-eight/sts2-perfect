@@ -247,3 +247,17 @@ DEVLOG 条目; 本次只补记状态, 不回溯编造当时的推理过程.
 - **验证**: 隔离构建 0 错误。修复后该路径首次开始真正执行 (项 6 修好前它
   根本装不上), 实机验收: 玩家持有 Time Warp 打满 12 张 → 回合结束 + 玩家
   +2 力量, 无 null Task / 无死锁。
+
+## 2026-09-14 astra 第三轮审查交接记录
+
+第三轮隔离构建 exit 0, 1 warning. 当前 DLL binary recheck 安装 `PerfectPoolGatePatch` 与玩家持有 Time Warp patch 各 1 个目标, 首次玩家调用返回非 null Task, 计数从 0 到 1. 仍未覆盖 12 次阈值, 正常/Fast/Instant, enemy-owned, AFTP 缺席和真实战斗.
+
+证据: `G:\\omp works\\astra-advice-evidence\\2026-09-14\\binary-recheck.json`. 当前 advice 修改未提交, 未启动游戏或部署.
+
+## 2026-09-14 astra 第四轮可选依赖复核
+
+P1 PERF-R4-01: 当前 MainFile.GetCustomAttributes 在逐类 try 外. 未加载 AFTP 的隔离进程执行实际生产 preflight 形状, 扫到 Time Warp patch 特性时抛 FileNotFoundException. 使用第三轮受控 Perfect DLL, 当前源码 hash 未变. 未调用完整 Initialize/游戏.
+
+测试副本给 Perfect.json 加 AFTP 硬依赖仅改变该副本加载顺序, 当前产品仍承诺可选兼容. 建议能力级发现+安装失败隔离和依赖就绪时机, 不静默增加硬依赖. 已修的首调用 Task 和 pool target 不覆盖此入口.
+
+证据: ../astra-advice-evidence/2026-09-14/round4/perfect-optional-preflight.json. 未改产品源码/部署/游戏/push.
