@@ -184,8 +184,23 @@ public partial class MainFile : Node
                 {
                     continue;
                 }
-                harmony.CreateClassProcessor(type).Patch();
-                coreInstalled++;
+                // P2-F2 (found by the 2026-09-15 review): this loop was result-blind - it counted
+                // the class as installed no matter what Patch() returned, so an empty or all-null
+                // result made the summary claim a core patch class was applied while the target
+                // had zero patches. Counted on non-null replacements for the same reason as the
+                // optional path (see InstallOptionalCapability): Harmony stores a null
+                // replacement when a per-target Prepare(MethodBase) declines, and
+                // GetReplacements() does not filter them out.
+                var coreResult = harmony.CreateClassProcessor(type).Patch();
+                var coreApplied = coreResult?.Count(m => m != null) ?? 0;
+                if (coreApplied > 0)
+                {
+                    coreInstalled++;
+                }
+                else
+                {
+                    Log.Error($"[Perfect] Harmony patch class {type.Name} installed NO patches (Prepare declined, no patch methods declared, or every target declined) and its capability is DISABLED.");
+                }
             }
             catch (Exception e)
             {
@@ -252,19 +267,34 @@ public partial class MainFile : Node
             // Bound on a bare call therefore reported success for a capability that applied
             // no patch at all, and the probe proved it: "patched methods before=1 after=1"
             // with outcome Bound. An empty result is now its own terminal outcome.
+            //
+            // P2-F1 (found by the follow-up review, verified against the Harmony 2.4.2 source):
+            // the result is ALSO non-empty when only a per-target Prepare(MethodBase) declines.
+            // ProcessPatchJob sets `replacement = null` and stores it unconditionally
+            // (`job.replacement = replacement`), and GetReplacements returns
+            // `state.Values.Select(job => job.replacement).ToList()` with NO null filter. So the
+            // list can be [null] while nothing was patched - `Count > 0` would have committed
+            // Bound and logged "1 method(s) patched" for zero installed patches. Success is
+            // therefore counted over NON-NULL entries, which is what "a patch actually exists"
+            // means. Nulls are counted separately only to report them.
             var applied = harmony.CreateClassProcessor(patchType).Patch();
-            if (applied is { Count: > 0 })
+            var installed = applied?.Count(m => m != null) ?? 0;
+            var declinedTargets = (applied?.Count ?? 0) - installed;
+            if (installed > 0)
             {
                 _aftpCapabilityOutcome = CapabilityOutcome.Bound; // committed only after a patch actually exists
-                Log.Info($"[Perfect] optional capability '{patchType.Name}' bound against loaded '{AftpAssemblyName}' ({applied.Count} method(s) patched).");
+                Log.Info($"[Perfect] optional capability '{patchType.Name}' bound against loaded '{AftpAssemblyName}' ({installed} method(s) patched{(declinedTargets > 0 ? $", {declinedTargets} target(s) declined by Prepare" : "")}).");
             }
             else
             {
-                // Prepare() declined (or the class declared no patch methods). No patch is
-                // installed, so Bound would be a lie; this is terminal for the session and
-                // never retried, matching the other terminal outcomes.
+                // Nothing was installed: either the class's Prepare() declined, or it declared no
+                // patch methods at all (in which case Prepare is never called), or every target's
+                // Prepare(MethodBase) declined. All three leave no patch, so Bound would be a lie;
+                // this is terminal for the session and never retried, like the other terminal
+                // outcomes. P3-F3: the log names the observed condition rather than asserting
+                // "declined by its own Prepare()", which was wrong for the no-patch-methods case.
                 _aftpCapabilityOutcome = CapabilityOutcome.PreparedFalse;
-                Log.Info($"[Perfect] optional capability '{patchType.Name}' was declined by its own Prepare() against '{AftpAssemblyName}' - no patch installed, capability stays disabled this session.");
+                Log.Info($"[Perfect] optional capability '{patchType.Name}' installed no patches against '{AftpAssemblyName}' (class Prepare() declined, no patch methods declared, or every target declined{(declinedTargets > 0 ? $" - {declinedTargets} target(s) reported null" : "")}) - capability stays disabled this session.");
             }
         }
         catch (Exception e)
