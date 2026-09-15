@@ -66,6 +66,13 @@ public partial class MainFile : Node
         Bound,
         DefinitivelyAbsent,
         Failed,
+        /// <summary>
+        /// The patch class declined itself: its Prepare() returned false, so Harmony applied
+        /// nothing and Patch() returned an empty list instead of throwing. Distinct from
+        /// Failed (which means an exception) because nothing is broken - but also distinct
+        /// from Bound, which would claim a patch exists when none does.
+        /// </summary>
+        PreparedFalse,
     }
 
     /// <summary>
@@ -237,9 +244,28 @@ public partial class MainFile : Node
             // CreateClassProcessor) and target binding are safe. Discovery and
             // installation share this single capability-level failure boundary (astra
             // round-4 recommendation).
-            harmony.CreateClassProcessor(patchType).Patch();
-            _aftpCapabilityOutcome = CapabilityOutcome.Bound; // committed only after success
-            Log.Info($"[Perfect] optional capability '{patchType.Name}' bound against loaded '{AftpAssemblyName}'.");
+            //
+            // B4 (found by the 2026-09-15 review, reproduced with real execution): Patch()
+            // does NOT throw when the patch class's Prepare() returns false - it returns an
+            // EMPTY list (HarmonyLib.PatchClassProcessor.Patch: RunMethod<HarmonyPrepare>
+            // false -> RunMethod<HarmonyCleanup> + return new List<MethodInfo>()). Committing
+            // Bound on a bare call therefore reported success for a capability that applied
+            // no patch at all, and the probe proved it: "patched methods before=1 after=1"
+            // with outcome Bound. An empty result is now its own terminal outcome.
+            var applied = harmony.CreateClassProcessor(patchType).Patch();
+            if (applied is { Count: > 0 })
+            {
+                _aftpCapabilityOutcome = CapabilityOutcome.Bound; // committed only after a patch actually exists
+                Log.Info($"[Perfect] optional capability '{patchType.Name}' bound against loaded '{AftpAssemblyName}' ({applied.Count} method(s) patched).");
+            }
+            else
+            {
+                // Prepare() declined (or the class declared no patch methods). No patch is
+                // installed, so Bound would be a lie; this is terminal for the session and
+                // never retried, matching the other terminal outcomes.
+                _aftpCapabilityOutcome = CapabilityOutcome.PreparedFalse;
+                Log.Info($"[Perfect] optional capability '{patchType.Name}' was declined by its own Prepare() against '{AftpAssemblyName}' - no patch installed, capability stays disabled this session.");
+            }
         }
         catch (Exception e)
         {
