@@ -38,8 +38,34 @@ namespace Perfect.PerfectCode.Patches;
 /// without awaiting (semantic preservation). Enemy-owned instances fall through
 /// to the original method.
 /// (User directive 2026-09-07: "时间扭曲......被转移后,施加的力量应当给予玩家".)
+///
+/// DISCOVERY ISOLATION (astra round-4 PERF-R4-01, 2026-09-14): this class's
+/// [HarmonyPatch] attribute names TimeWarpPower, so MATERIALIZING the attribute
+/// requires the OPTIONAL ActsFromThePast assembly - before the isolation fix, that
+/// materialization ran outside the per-class try and a FileNotFoundException here
+/// aborted the entire patch scan. The class is therefore marked [OptionalAftpPatch]
+/// and excluded from MainFile's core attribute scan; it is bound only through
+/// MainFile.InstallOptionalCapability, after a side-effect-free
+/// AppDomain.CurrentDomain.GetAssemblies() presence test confirms AFTP is loaded.
+/// AFTP absent at init: capability stays disabled, terminal for the session (no
+/// retry, no exception, no retro-patch when AFTP loads later); base Perfect is
+/// unaffected. This file itself is compiled by the csproj only when the AFTP
+/// reference exists at build time, which is why the marker interface lives in the
+/// always-compiled MainFile.cs.
+///
+/// Capability lifecycle:
+///   producer       - MainFile.InstallOptionalCapability (binds the prefix below
+///                    exactly once per process, inside its capability-level try)
+///   owner          - Harmony instance "Perfect"; patched member is
+///                    TimeWarpPower.AfterCardPlayed; the countdown state lives in
+///                    the power's own DynamicVars (engine-owned, per instance)
+///   first consumer - the engine card-play pipeline awaiting the Task returned by
+///                    AfterCardPlayed (this hook assigns __result before returning)
+///   cleanup        - none: the Harmony patch persists for the process lifetime, is
+///                    never unpatched, and the install outcome is terminal.
 /// </summary>
 [HarmonyPatch(typeof(TimeWarpPower), nameof(TimeWarpPower.AfterCardPlayed))]
+[OptionalAftpPatch]
 public static class TimeWarpPlayerOwnedPatch
 {
     private const int StrengthAmount = 2; // mirrors TimeWarpPower's private const

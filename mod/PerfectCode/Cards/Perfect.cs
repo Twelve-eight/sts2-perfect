@@ -75,6 +75,35 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     //   PerfectBlock  = PerfectBlockBase  + PerfectBlockExtra  * (other Skills)  [+ RampBonus]
     // RampBonus (L3+ growth) rides inside the bonus lambdas so they stay STATIC
     // (non-static lambdas crash during reward-clone re-evaluation - DEVLOG lesson).
+    //
+    // CALCULATED-VAR CACHING CONTRACT (PERFECT-1, measure-first gate) - read before
+    // "optimizing" anything below. The deck-scaling and relic bonuses are DELIBERATE
+    // LIVE SCANS re-run on every calculated read (UI refresh, damage/block resolution,
+    // reward-clone re-evaluation). docs/STS-PERFORMANCE-PLAN-2026-09-15.md (task
+    // PERFECT-1) gates any caching behind BOTH of the following; neither was met, so
+    // NO cache exists here and none may be added without meeting both:
+    //
+    //   Gate 1 (measurement): a recorded before/after hot-path gain on the calculated-
+    //   var read path. A cache keyed only by card count or frame number is never
+    //   acceptable on its own.
+    //
+    //   Gate 2 (invalidation proof): the key must observe EVERY mutation below, each
+    //   of which changes the correct value while leaving the pile COUNT unchanged:
+    //     - same-count create/transform swaps (1:1 transforms, reward replacement);
+    //     - in-combat CardType changes on an existing card (Attack <-> Skill <-> Power);
+    //     - exile / return-to-pile / consume-on-play (membership churn without net
+    //       count change);
+    //     - owner changes and MP card transfers (a DIFFERENT
+    //       PlayerCombatState.AllCards is the correct source afterwards);
+    //     - keyword grant/revoke with zero count change (Unplayable flips change
+    //       TriggerPowerCards' filter; Ethereal flips change
+    //       TryModifyEnergyCostInCombatLate);
+    //     - relic gain/loss mid-combat (ChemicalXBonus reads the live relic list).
+    //
+    //   A safe implementation must hang off a complete combat-state revision counter
+    //   that increments on ANY membership/type/keyword/owner/relic mutation; no such
+    //   mechanism is verified in this engine revision. Until both gates are met, keep
+    //   the live scans exactly as they are.
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
         .. CustomCardModel.MakeCalculatedDamage("PerfectDamage", BaseDamage,
@@ -84,10 +113,14 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         new IntVar("RampBonus", 0),
     ];
 
+    // Live scan - see the calculated-var caching contract above. No count- or
+    // frame-keyed cache is valid here (same-count mutations change the result).
     private static decimal DeckAttackBonus(CardModel card)
         => card.Owner?.PlayerCombatState?.AllCards.Count(c => c != card && c.Type == CardType.Attack)
            * PerAttackBonus ?? 0m;
 
+    // Live scan - see the calculated-var caching contract above. No count- or
+    // frame-keyed cache is valid here (same-count mutations change the result).
     private static decimal DeckSkillBonus(CardModel card)
         => card.Owner?.PlayerCombatState?.AllCards.Count(c => c != card && c.Type == CardType.Skill)
            * PerSkillBonus ?? 0m;
@@ -100,6 +133,9 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     /// fixed 2-cost card and never passes that gate, so we read the relic's Increase
     /// DynamicVar directly. Out of combat Owner.PlayerCombatState is null and the bonus
     /// reads 0, matching the other deck-synergy bonuses.
+    /// Live relic scan - see the calculated-var caching contract above; the relic
+    /// list itself changes mid-combat (gain/loss), so caching this read needs the
+    /// same invalidation proof as the deck scans.
     /// </summary>
     private static decimal ChemicalXBonus(CardModel card)
     {
@@ -284,6 +320,8 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     /// <summary>
     /// Trigger every OTHER Power card in the combat piles: clone + free AutoPlay
     /// (ImitationLearningPower pattern). Power clones vanish after play (result pile None).
+    /// Live scan - see the calculated-var caching contract above; Unplayable keyword
+    /// grant/revoke changes this filter with zero pile-count change.
     /// </summary>
     private async Task TriggerPowerCards(PlayerChoiceContext choiceContext)
     {
