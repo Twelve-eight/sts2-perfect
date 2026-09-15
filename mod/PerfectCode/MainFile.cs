@@ -73,6 +73,14 @@ public partial class MainFile : Node
         /// from Bound, which would claim a patch exists when none does.
         /// </summary>
         PreparedFalse,
+        /// <summary>
+        /// Assembly.GetTypes() threw, so no marked class could be found at all. Terminal, and
+        /// deliberately distinct from DefinitivelyAbsent: absent means "we looked and the
+        /// optional assembly is not installed", whereas this means "we could not look". The
+        /// capability set is decided (empty either way) but for a different reason, and only
+        /// this one is an error worth surfacing.
+        /// </summary>
+        DiscoveryFailed,
     }
 
     /// <summary>
@@ -151,6 +159,12 @@ public partial class MainFile : Node
             // chains and interface closures, which are all hard dependencies here);
             // logged once, then discovery ends. The Perfect card itself is data-driven
             // and stays functional.
+            //
+            // P3-F4: this path used to return with the outcome still Pending, so the value was
+            // permanently Pending - never terminal - and the class doc's "every path commits a
+            // terminal outcome" claim was false for it. Commit a terminal outcome here too: the
+            // capability set is decided (empty), it just failed to be discovered.
+            _aftpCapabilityOutcome = CapabilityOutcome.DiscoveryFailed;
             Log.Error($"[Perfect] patch type enumeration failed; Harmony capabilities are DISABLED: {Describe(e)}");
             return;
         }
