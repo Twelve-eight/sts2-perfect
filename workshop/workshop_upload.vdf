@@ -1,11 +1,14 @@
 "workshopitem"
 {
 	"appid"		"2868840"
-	"contentfolder"		"G:\\omp works\\sts2-perfect\\workshop\\content"
-	"previewfile"		"G:\\omp works\\sts2-perfect\\workshop\\preview.png"
+	"contentfolder"		"G:\\omp works\\Sts\\sts2-perfect\\workshop\\content"
+	"previewfile"		"G:\\omp works\\Sts\\sts2-perfect\\workshop\\preview.png"
 	"visibility"		"0"
-	"title"		"Perfect (the card / 完美)"
+	"title"		"Perfect (the card / 完美) [测试中]"
 	"description"		"[h1]Perfect(完美)[/h1]
+
+[b]测试中[/b] -- 本模组仍在测试中, 内容与数值可能随版本调整, 欢迎反馈问题.
+[i]WORK IN PROGRESS - still being tested; content and numbers may change between versions.[/i]
 
 一张无色卡:6 点伤害 + 6 点格挡,无限升级,出厂自带专属附魔(别的附魔再也碰不了它).
 [i]One colorless card: 6 damage + 6 block, infinitely upgradable, pre-enchanted so nothing else can enchant it.[/i]
