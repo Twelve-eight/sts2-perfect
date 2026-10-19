@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using BaseLib.Abstracts;
+using BaseLib.Patches.Content;
 using BaseLib.Utils;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
@@ -12,6 +13,7 @@ using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Powers;
 using Perfect.PerfectCode.Enchantments;
 
@@ -46,6 +48,87 @@ namespace Perfect.PerfectCode.Cards;
 /// </summary>
 public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
 {
+    // ---- registration boundary (F07-perfect-closure, 2026-10-02) ---------------------
+    // The only reliable pre-pool boundary this file controls. BaseLib's CustomCardModel
+    // constructor autoAdds every card type the first time the type is instantiated:
+    // CustomContentDictionary.AddModel -> RegisterType -> (if newly added)
+    // ModHelper.AddModelToPool. ModelDb.Init (which constructs every AbstractModel
+    // subtype) runs AFTER all mod initializers, so this static constructor runs BEFORE
+    // the base constructor's autoAdd call and before any pool can be frozen, while the
+    // settings file has already been loaded by ModConfigRegistry.Register in MainFile.
+    //
+    // The base constructor call below happens AFTER this static constructor in CLR
+    // order, so adding our own type to RegisteredTypes here makes the autoAdd call in
+    // the base constructor a no-op (RegisterType returns false, AddModel returns early):
+    // the model is still constructed and its ModelId still resolves (save compatibility),
+    // but it is never appended to the ColorlessCardPool registration list, so no pool
+    // query can surface it regardless of pool caching or autoAdd timing.
+    //
+    // GATE CONTRACT: the pre-registration below happens ONLY when a group is off; with
+    // all groups on (default) this static constructor intentionally does nothing, so the
+    // base constructor's autoAdd performs the normal ColorlessCardPool registration and
+    // the default behavior is byte-for-byte the pre-toggle behavior. Fail closed: any
+    // unknown or unlatched state makes IsEnabled return false, which blocks the autoAdd
+    // instead of enabling it.
+    static Perfect()
+    {
+        bool cardAllowed = PerfectConfig.IsEnabled(PerfectConfig.PerfectContentGroup.Card);
+        bool enchantmentAllowed = PerfectConfig.IsEnabled(PerfectConfig.PerfectContentGroup.Enchantment);
+        if (!cardAllowed || !enchantmentAllowed)
+        {
+            // Mark our own type as already registered so the base constructor's
+            // CustomContentDictionary.AddModel(GetType()) returns early and never calls
+            // ModHelper.AddModelToPool. The model is still constructed by ModelDb.Init
+            // (ModelId keeps resolving for old saves) but it is absent from the pool
+            // registration list, so it can never be offered - independent of pool cache
+            // state and independent of the protective Harmony postfix in MainFile.
+            CustomContentDictionary.RegisterType(typeof(Perfect));
+            MainFile.Log.Info($"[Perfect] card/enchantment group disabled in the process snapshot (card={cardAllowed}, enchantment={enchantmentAllowed}); Perfect is NOT registered into the colorless pool this process.");
+        }
+    }
+
+    /// <summary>
+    /// FALLBACK POOL RESOLUTION (2026-10-03). The card pool gate deliberately keeps
+    /// the canonical Perfect model OUT of every pool registration list while the
+    /// card/enchantment group is off (the static ctor above pre-registers the type so
+    /// BaseLib autoAdd never appends it), while old saves keep resolving the same
+    /// ModelId. The engine's CardModel.Pool getter resolves pool membership by scanning
+    /// ModelDb.AllCardPools and THROWS InvalidProgramException when the id is in none of
+    /// them (engine-dllsrc MegaCrit.Sts2.Core.Models/CardModel.cs:298-317). Consumers
+    /// that read Pool on a copy from an old save (NCard.Model.FrameMaterial, NTinyCard,
+    /// portrait paths, CardFactory transform, NCardLibraryGrid sort) would therefore
+    /// crash exactly when the group is disabled. Perfect is canonically a colorless
+    /// card, so when this process gated it out of pool registration we answer with
+    /// ColorlessCardPool directly (same condition as the static ctor, read from the
+    /// process snapshot). With every group on, the default path is unchanged: base.Pool
+    /// runs exactly as before.
+    /// </summary>
+    public override CardPoolModel Pool
+    {
+        get
+        {
+            bool cardAllowed = PerfectConfig.IsEnabled(PerfectConfig.PerfectContentGroup.Card);
+            bool enchantmentAllowed = PerfectConfig.IsEnabled(PerfectConfig.PerfectContentGroup.Enchantment);
+            if (!cardAllowed || !enchantmentAllowed)
+            {
+                return ModelDb.CardPool<ColorlessCardPool>();
+            }
+            return base.Pool;
+        }
+    }
+
+    /// <summary>
+    /// True when this process may inject the Perfect enchantment into newly created
+    /// cards (AfterCreated). Reads the PROCESS SNAPSHOT via PerfectConfig.IsEnabled,
+    /// never the live property, so a settings change takes effect at the next game
+    /// start, matching the pool-registration contract. Master off, card group off, or
+    /// enchantment group off all return false (fail closed): with the card group off a
+    /// newly created Perfect must not receive card-owned content either.
+    /// </summary>
+    internal static bool ShouldAutoEnchant() =>
+        PerfectConfig.IsEnabled(PerfectConfig.PerfectContentGroup.Card)
+        && PerfectConfig.IsEnabled(PerfectConfig.PerfectContentGroup.Enchantment);
+
     // ---- constants ------------------------------------------------------------------
     public const int BaseDamage = 6;
     public const int BaseBlock = 6;
@@ -79,7 +162,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     // CALCULATED-VAR CACHING CONTRACT (PERFECT-1, measure-first gate) - read before
     // "optimizing" anything below. The deck-scaling and relic bonuses are DELIBERATE
     // LIVE SCANS re-run on every calculated read (UI refresh, damage/block resolution,
-    // reward-clone re-evaluation). docs/STS-PERFORMANCE-PLAN-2026-09-15.md (task
+    // reward-clone re-evaluation). docs/project/STS-PERFORMANCE-PLAN-2026-09-15.md (task
     // PERFECT-1) gates any caching behind BOTH of the following; neither was met, so
     // NO cache exists here and none may be added without meeting both:
     //
@@ -189,7 +272,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
         out decimal modifiedCost)
     {
         modifiedCost = originalCost;
-        if (card != this || !PerfectConfig.EnablePerfect || !Keywords.Contains(CardKeyword.Ethereal))
+        if (card != this || !PerfectConfig.MasterEnabled || !Keywords.Contains(CardKeyword.Ethereal))
         {
             return false;
         }
@@ -223,7 +306,15 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
     public override void AfterCreated()
     {
         base.AfterCreated();
-        if (Enchantment == null)
+        // Content-group gate (F07-perfect-closure): direct-creation paths
+        // (RunState.CreateCard / CreateForNewRun / CombatState.CreateCard / CardFactory)
+        // call AfterCreated, so this is where a card constructed OUTSIDE pool queries
+        // would otherwise still receive the disabled enchantment. The gate reads the
+        // PROCESS SNAPSHOT: master off, card group off, or enchantment group off all
+        // skip the injection (fail closed). Deserialization does NOT call AfterCreated
+        // (CardModel.FromSerializable restores the saved enchantment directly), so old
+        // saves keep their enchantment and their ModelId keeps resolving.
+        if (Enchantment == null && ShouldAutoEnchant())
         {
             CardCmd.Enchant<PerfectEnchantment>(this, 1m);
         }
@@ -233,7 +324,7 @@ public class Perfect() : PerfectCard(2, CardType.Attack, CardRarity.Uncommon, Ta
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay play)
     {
-        if (!PerfectConfig.EnablePerfect)
+        if (!PerfectConfig.MasterEnabled)
         {
             // Master toggle off: play only the vanilla-numeric attack/block so an owned
             // copy stays playable-but-inert (never bricked) while the card is disabled.
