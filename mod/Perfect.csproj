@@ -28,25 +28,17 @@
         </Reference>
     </ItemGroup>
 
-    <!-- Optional AFTP integration (TimeWarpPlayerOwnedPatch): compile only when the
-         workshop AFTP dll is present, so the build never hard-depends on it. -->
-    <PropertyGroup>
-        <AftpDll>G:/steam/steamapps/workshop/content/2868840/3746969593/ActsFromThePast.dll</AftpDll>
-    </PropertyGroup>
-    <ItemGroup Condition="Exists('$(AftpDll)')">
-        <Reference Include="ActsFromThePast">
-            <HintPath>$(AftpDll)</HintPath>
-            <Private>false</Private>
-        </Reference>
-    </ItemGroup>
-    <ItemGroup>
-        <Compile Remove="PerfectCode/Patches/TimeWarpPlayerOwnedPatch.cs" Condition="!Exists('$(AftpDll)')" />
-    </ItemGroup>
-
+    <!-- Optional AFTP integration (TimeWarpPlayerOwnedPatch): the patch is ALWAYS compiled
+         and contains zero AFTP type/assembly references (string-based Harmony target +
+         name-only reflection, see the patch file header). Runtime binding happens in
+         MainFile.InstallOptionalCapability only after an AppDomain presence test, and the
+         patch's HarmonyPrepare fails closed when the loaded AFTP does not match the
+         supported surface. No build-time AFTP reference is required or wanted: a
+         Reference here would reintroduce a hard AssemblyRef into the main DLL, which is
+         exactly the startup failure this boundary exists to prevent. -->
     <ItemGroup Condition="$(Publicize)">
         <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="All"/>
         <Publicize Include="sts2" IncludeVirtualMembers="false" IncludeCompilerGeneratedMembers="false" />
-        <Publicize Include="ActsFromThePast" IncludeVirtualMembers="false" IncludeCompilerGeneratedMembers="false" Condition="Exists('$(AftpDll)')" />
     </ItemGroup>
 
     <ItemGroup>

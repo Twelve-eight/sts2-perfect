@@ -6,25 +6,33 @@ using MegaCrit.Sts2.Core.Models;
 namespace Perfect.PerfectCode.Patches;
 
 /// <summary>
-/// Enable/disable gate (user order 2026-09-09: Perfect reaches feature parity with
-/// AutoAnthonyRelics, which has a BaseLib settings page with a master toggle).
+/// Content gate for the Perfect card and its pre-attached enchantment (F07-perfect-closure,
+/// 2026-10-02). Replaces the old single EnablePerfect check with the mod's content
+/// group API. This class is installed BOTH while the master switch is on (as the core
+/// capability) and while it is off (as the fail-closed protective gate): the postfix is
+/// a pure removal over the process snapshot, so it can never enable content.
 ///
-/// TARGET FIX (astra-advice item 6, 2026-09-12): the patch used to target
-/// ColorlessCardPool.GetUnlockedCards, but that method is DECLARED on the base
-/// CardPoolModel (engine dllsrc CardPoolModel.cs:101, non-virtual, no overrides in
-/// any derived pool) - Harmony resolved no target on the derived class and the
-/// patch class threw "Undefined target method", which PatchAll's single
-/// try/catch then turned into "no patches at all" (see MainFile's per-class
-/// installer). Patching the base declaration covers every pool, colorless
-/// included; Perfect is only ever offered through the colorless pool, so the
-/// filter is a no-op for other pools.
+/// GROUP SEMANTICS (fail closed):
+///   * EnablePerfectCard=false          -> strip Perfect from every pool result.
+///   * EnablePerfectEnchantment=false   -> strip Perfect too: the card is defined as
+///     "comes into play pre-enchanted with its own Perfect enchantment", so offering
+///     the card while its enchantment is disabled would violate that contract.
+///   * Both on (default)                -> no filtering, unchanged 0.2.3 behavior.
+///
+/// TARGET (astra-advice item 6, 2026-09-12): the patch targets the DECLARED method on
+/// the base CardPoolModel (engine dllsrc CardPoolModel.cs:101; no derived pool
+/// overrides it). The original derived-class target (ColorlessCardPool) resolved no
+/// method, and Harmony's "Undefined target method" then aborted the whole patch scan
+/// under the old single PatchAll. Patching the base declaration covers every pool;
+/// Perfect only ever appears in the colorless pool, so the filter is a no-op for
+/// other pools.
 ///
 /// Cards have no per-card IsAllowed surface (unlike relics): every obtainment path
 /// (combat rewards, shops, transform options, event card gifts) reads the pool
-/// through CardPoolModel.GetUnlockedCards. The postfix removes Perfect from the
-/// results when EnablePerfect is false - the card stops being offered everywhere
-/// while existing deck copies stay intact (OnPlay/cost hooks gate on the same
-/// flag, so owned copies do nothing).
+/// through CardPoolModel.GetUnlockedCards. Existing deck copies are intentionally NOT
+/// touched here - save compatibility requires their ModelIds to keep resolving, and
+/// their card-level behavior is governed by Cards/Perfect.cs (AfterCreated reads the
+/// same process snapshot; deserialization restores saved enchantments without it).
 ///
 /// SINGLE-TARGET patch class (dual-target classes patch only the last target -
 /// AutoAnthonyRelics RunSeedTrackPatch history, offline-repro verified).
@@ -34,7 +42,16 @@ internal static class PerfectPoolGatePatch
 {
     private static void Postfix(ref IEnumerable<CardModel> __result)
     {
-        if (PerfectConfig.EnablePerfect)
+        // Single gate API over the PROCESS SNAPSHOT (latched in MainFile.Initialize;
+        // never the live properties, so a settings toggle cannot change a
+        // deterministic pool mid-run). True only when the master switch is on AND
+        // both the card and the enchantment groups are enabled. Any unknown/future
+        // group state returns false (fail closed). With the master switch off this
+        // postfix is still installed as the protective gate and every group is false,
+        // so it can only strip Perfect from pool results (see MainFile).
+        bool cardAllowed = PerfectConfig.IsEnabled(PerfectConfig.PerfectContentGroup.Card);
+        bool enchantmentAllowed = PerfectConfig.IsEnabled(PerfectConfig.PerfectContentGroup.Enchantment);
+        if (cardAllowed && enchantmentAllowed)
         {
             return;
         }

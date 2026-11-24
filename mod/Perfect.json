@@ -2,7 +2,7 @@
   "id": "Perfect",
   "name": "Perfect",
   "author": "omp",
-  "description": "Adds the colorless attack card Perfect: a card so perfect it refuses to be enchanted by anything but itself.",
+  "description": "Adds the colorless attack card Perfect: a card so perfect it refuses to be enchanted by anything but itself. Ships a default-on master switch plus one switch for the Perfect card group, one for its pre-attached enchantment, and one for the optional ActsFromThePast (AFTP) compatibility patch. Master off removes the card from every pool (the type is pre-marked before BaseLib autoAdd so the engine never registers it, with a fail-closed pool filter installed as backstop) and installs no other Harmony patch; card off and enchantment off each remove the card from every pool and skip pre-enchanting newly created copies; AFTP off never binds the optional capability. Existing saves keep resolving their ModelIds. Switch changes apply on the next game start (process snapshot).",
   "version": "0.2.3",
   "min_game_version": "0.111.0",
   "has_pck": true,

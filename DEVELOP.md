@@ -106,12 +106,74 @@ Slot math (level L >= 2): `slot = (L - 2) % 5` (0=debuff, 1=energy+grow, 2=steal
     pass chosen so "free" wins over ordinary cost reducers. Reads the full `Keywords` set
     (local + global via `KeywordSources.All`), so every Ethereal application route is
     covered. Out of combat the hook never fires - library/collection still shows cost 2.
+    Static closure 2026-10-26 (engine v0.111 decompile, all citations re-read):
+    - Reachability: `AbstractModel.TryModifyEnergyCostInCombatLate` (AbstractModel.cs:2049);
+      the Late pass iterates `state.IterateHookListeners()` (CardCostHelper.cs:110-115) and
+      `Hook.ModifyEnergyCostInCombat` does the same (Hook.cs:1595-1598).
+    - Listener membership: `CardModel.ShouldReceiveCombatHooks => Pile?.IsCombatPile ?? false`
+      (CardModel.cs:1046); `CombatState.IterateHookListeners` adds every pile's cards
+      (CombatState.cs:411-450). A card in hand is therefore a listener.
+    - SPEND path (not just display): `CardModel` spends
+      `EnergyCost.GetAmountToSpend()` -> `GetWithModifiers(All)` (CardModel.cs:1810,
+      CardEnergyCost.cs:134-141), and `GetWithModifiers` applies the Global hook pass
+      (CardEnergyCost.cs:115-119). So the 0 really is charged.
+    - DISPLAY: `NCard.UpdateEnergyCostVisuals` renders the same `GetWithModifiers(All)`
+      value (NCard.cs:972-992), so an in-combat Ethereal card shows 0; canonical/library
+      instances short-circuit before hooks (CardEnergyCost.cs:96-98), which is why the
+      card library keeps showing 2.
+    - Global keyword source: `CardModel.Keywords => GetKeywordsWithSources(KeywordSources.All)`
+      (CardModel.cs:526) and that method calls `Hook.ModifyKeywordsInCombat`
+      (CardModel.cs:1153-1181); `HexPower.TryModifyKeywordsInCombat` (HexPower.cs:23-35)
+      grants Ethereal to Hexed cards, so the any-source claim is engine-real.
+    - Ordering: every engine Late cost hook only lowers the cost to 0 (FreeAttackPower,
+      FreePowerPower, FreeSkillPower, BrilliantScarf, VoidFormPower, MockFreeCardsPower,
+      CorruptionPower). No Late hook raises it, so a later listener cannot undo our 0.
+18. **Content switches are a process snapshot, and the pool gate covers every obtainment
+    path** (F07/F02, code in the working tree 2026-10-26 review):
+    - Latched once in `MainFile.Initialize` after `ModConfigRegistry.Register`
+      (`PerfectConfig.LatchProcessSnapshot`); changes apply at the next game start.
+    - Registration gate: `Cards/Perfect.cs` static ctor calls
+      `CustomContentDictionary.RegisterType(typeof(Perfect))` before the base constructor
+      runs, and `CustomContentDictionary.AddModel` early-returns when
+      `RegisterType` returns false (BaseLib ContentPatches.cs:50-68), so BaseLib autoAdd
+      never appends the card to the colorless pool list.
+    - Runtime backstop: postfix on `CardPoolModel.GetUnlockedCards(UnlockState,
+      CardMultiplayerConstraint) : IEnumerable<CardModel>` (CardPoolModel.cs:101; no derived
+      override). Callers re-derived 2026-10-26: combat rewards via
+      `CardCreationOptions.GetPossibleCards` (CardCreationOptions.cs:134-139) used by
+      `CardFactory.CreateForReward` (CardFactory.cs:89-108,214-218), shops
+      (MerchantInventory.cs:101 colored, :116 colorless), transforms
+      (CardFactory.cs:172-174), and ~40 card-generated / event colorless reads
+      (JackOfAllTrades, BundleOfJoy, Quasar, ManifestAuthority, Laughing..., EndlessConveyor,
+      AllStar, LeadPaperweight, ...). All of them read the gated method.
+    - Non-goals (documented, not bugs): the model still exists in `ModelDb` (old saves keep
+      resolving their `PERFECT-PERFECT` ModelId), the card LIBRARY still lists it, and
+      `CardCreationOptions.TryGetSingleRarityInPool` reads `AllCards`
+      (CardCreationOptions.cs:187) for a rarity-odds probe only - it filters nothing.
+19. **Optional AFTP capability binds after ALL mods are loaded** (fix 2026-10-26):
+    `ModManager` loads AND initializes mods one at a time in its dependency-sorted order
+    (`TryLoadMod` loop ModManager.cs:123-127, initializer call :843-853), so at our own
+    initializer a mod that loads later is simply not in the AppDomain. Treating that as
+    "AFTP absent" silently disabled the Time Warp patch for every saved mod order that put
+    Perfect before ActsFromThePast. Contract now: presence test at init -> bind immediately
+    if loaded; otherwise keep `Pending` and arm ONE postfix on
+    `ModelDb.Init(Type[])` (ModelDb.cs:423), which `OneTimeInitialization.ExecuteEssential`
+    calls (OneTimeInitialization.cs:81) only after NGame awaited `ExecuteVeryEarly`
+    (NGame.cs:651 then :661) and that method called `ModManager.Initialize`
+    (OneTimeInitialization.cs:55). The deferred check binds or commits the terminal
+    `DefinitivelyAbsent` exactly once. Fail closed in every failure branch: nothing patched
+    means vanilla TimeWarp behavior stays in force.
 
 ## 3. Contracts
 
 - Toolchain identical to sts2-spire1: .NET 9 SDK, Godot.NET.Sdk/4.5.1, BaseLib 3.4.5 NuGet,
-  Publicizer, PckPacker; NuGet cache on G (`NuGet.config`); build copies dll+json (+pck) into
-  `G:/steam/steamapps/common/Slay the Spire 2/mods/Perfect/`.
+  Publicizer, PckPacker; NuGet cache on G (`NuGet.config`).
+- Deploy target (`Sts2PathDiscovery.props`, updated 2026-10-26): `$(Sts2TestPath)` first, then
+  `E:/Slay the Spire 2`, then `G:/omp works/Sts/_runtime/sts2-test-client-B`; the props no longer
+  fall back to a Steam library and the csproj errors out when `$(Sts2DataDir)` is missing, so a
+  misconfigured machine fails the build instead of writing into the user's game. Copies go to
+  `$(ModsPath)Perfect/` = `<test copy>/mods/Perfect/`. Only an explicit `/p:Sts2Path=...`
+  may name another install.
 - One dependency: BaseLib. `affects_gameplay: true`.
 - Effects via commands only (`CommonActions`/`*Cmd`), never direct state mutation.
 - Localization eng + zhs for every content class (STS001 analyzer).
@@ -121,7 +183,7 @@ Slot math (level L >= 2): `slot = (L - 2) % 5` (0=debuff, 1=energy+grow, 2=steal
 ## 4. Repo layout
 
 ```
-G:/omp works/sts2-perfect/
+G:/omp works/Sts/sts2-perfect/
 |-- DEVELOP.md  DEVLOG.md  NuGet.config
 |-- mod/
 |   |-- Perfect.csproj  Perfect.json  Directory.Build.props  Sts2PathDiscovery.props
@@ -144,6 +206,12 @@ G:/omp works/sts2-perfect/
    In-game acquisition/draft of the card itself not yet observed (colorless rarity in chaos
    pools) - card-level behavior verified by reviewer against engine sources; user in-game
    confirmation remains open.
+   2026-10-26 static closure (no game launched): Ethereal-0, pool-gate path coverage and the
+   AFTP binding timing were re-derived from the v0.111 decompile - see Sec 2.17-2.19 and the
+   2026-10-26 DEVLOG entry, which carries the exact live smoke checklist (console commands,
+   log greps, pass/fail). The console route replaces the old "wait for a colorless roll":
+   `card PERFECT-PERFECT [deck|hand]` (CardConsoleCmd.cs:44-70, ModelDb.AllCards lookup, not
+   pool-gated) and `afflict`/`power HEX_POWER` for the Ethereal grant.
 4. Reviewer subagent pass before final integration. [x] (PerfectReview, 11 findings, all fixed
    - see DEVLOG.)
 
@@ -154,6 +222,12 @@ G:/omp works/sts2-perfect/
       Status 2026-09-12: still not covered. The autoslay harness never picked the card up in
       the archived runs (it is a colorless pool card and the smoke seeds did not roll it), so
       the last mile remains a manual check.
+      Status 2026-10-26: the FAST route no longer needs a colorless roll - the engine dev
+      console is created unconditionally (NGame.cs:652) and toggles on `, ', *, ^ or Shift+8
+      (NDevConsole.cs:386-410). `card PERFECT-PERFECT deck` acquires it in a run, and
+      `card PERFECT-PERFECT hand` spawns it mid-combat through CombatState.CreateCard ->
+      AfterCreated (CombatState.cs:176-181), i.e. WITH the pre-attached enchantment.
+      Exact steps + log greps: DEVLOG 2026-10-26 smoke checklist.
 - [x] Research questions resolved session 1 (see DEVLOG Sec Research; scout reports at
       agent://EnchantScout, agent://ExoticPony, agent://CombatScout).
 - [x] AddKeyword at upgrade: safe - writes into materialized LocalKeywords directly; do NOT

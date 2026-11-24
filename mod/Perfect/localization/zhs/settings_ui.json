@@ -1,4 +1,10 @@
 {
   "PERFECT-ENABLE_PERFECT.title": "启用完美卡",
-  "PERFECT-ENABLE_PERFECT.hover.desc": "关闭后:完美不再出现在奖励/商店/转化中;已拥有的副本只造成基础伤害与格挡,其余效果全部停用."
+  "PERFECT-ENABLE_PERFECT.hover.desc": "总开关.多人游戏:引擎握手只携带游戏版本,已加载 mod 清单与 ModelDb hash,没有 mod 配置字段,因此开关快照不同的两名玩家仍会通过握手;没有任何机制检测或协商远端不一致,四个开关必须手动保持一致.本进程会在启动时记录锁存的开关指纹,仅供人工对比,不参与传输.关闭后:完美不会注册进无色池(在 BaseLib autoAdd 之前抢先标记该类型,引擎无法提供它),保护性池过滤仍会作为兜底从每次池查询中剥离它;不安装其它 Harmony 补丁,AFTP 兼容也不会绑定.已拥有副本对旧存档仍然有效,但会在下次启动游戏后停止执行效果(打出时检查与补丁安装/池注册读取同一进程快照).所有开关变化均在下次启动游戏时生效.",
+  "PERFECT-ENABLE_PERFECT_CARD.title": "完美卡牌",
+  "PERFECT-ENABLE_PERFECT_CARD.hover.desc": "完美卡牌内容组.关闭后:完美不会注册进无色池,新建副本也不会获得卡牌内容,因此奖励/商店/转化/事件都不会提供它,mod 仍保持安装.已有卡组副本对旧存档仍然有效,继续按卡牌自身规则运行(打出时检查读取同一进程快照).引擎仍会构造模型,其 ModelId 保持可解析.下次启动游戏生效.",
+  "PERFECT-ENABLE_PERFECT_ENCHANTMENT.title": "完美附魔",
+  "PERFECT-ENABLE_PERFECT_ENCHANTMENT.hover.desc": "完美附魔内容组.完美卡牌的设定是创建时自带此附魔,因此关闭本组时卡牌也不会注册进池,新建副本跳过预附魔(提供一张自身附魔已禁用的卡会破坏该契约).已构造模型与旧存档仍可解析,反序列化副本保留存档中的附魔.下次启动游戏生效.",
+  "PERFECT-ENABLE_AFTP_COMPATIBILITY.title": "AFTP 兼容",
+  "PERFECT-ENABLE_AFTP_COMPATIBILITY.hover.desc": "可选的 ActsFromThePast 兼容补丁(被偷取的时间扭曲改为给其拥有者加力量).关闭后:不再绑定该可选能力,不触碰任何 AFTP 成员,不安装补丁.不影响卡牌,卡牌池注册或池过滤.下次启动游戏生效."
 }

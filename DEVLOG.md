@@ -281,3 +281,208 @@ P1 PERF-R4-01: 当前 MainFile.GetCustomAttributes 在逐类 try 外. 未加载 
 - 本仓来源通过不是全量可上传证明. 全量仅Spire1 REBUILD_REQUIRED, 因另一个Forms会话正在改其源码; 正式Spire1 wrapper GuardsOnly在全量provenance拒绝. -Only不豁免正式上传入口的全量检查.
 - 复制前备份r4-staging-backup.json, 最终本仓各文件hash在r4-final-seven-payloads.json. 原refresh的freshness在复制后核验, 失败不保证全部staging未写; 本次有效刷新不回填旧包.
 - 本轮无新增游戏运行验收. 只精确备份本仓发布暂存与本段日志, 保留已有dirty源码/路径清理/advice删除, 不git add -A. 中央接续入口G:/omp works/Sts/sts2-spire1/docs/CHECKPOINT-workshop-prep-20261005.md.
+
+## 2026-10-26 静态收口: AFTP 绑定时机缺陷修复 + Ethereal/池门控引擎核对 + 实机冒烟清单
+
+本轮**未构建、未启动游戏、未部署、未提交**. 全部结论来自 `G:/omp works/.tmp/sts2-game-decompile/`
+(v0.111 反编译) 与 `G:/omp works/.tmp/aftp-decomp-20260915/ActsFromThePast.decompiled.cs`,
+外加 BaseLib 源码; AFTP 侧另有上游源码副本
+`.tmp/astra-review4-20260914-1789346457305/aftp-upstream/ActsFromThePast/Powers/TimeWarpPower.cs`.
+
+### 缺陷 (已修): 可选 AFTP 能力按 mod 加载顺序静默失效
+- 事实: `ModManager` 是**逐个 mod** 加载程序集并**当场**调用其 initializer
+  (ModManager.cs:123-127 的 `TryLoadMod` 循环, initializer 调用在 :843-853). 我们自己的
+  `MainFile.Initialize` 里用 `AppDomain.CurrentDomain.GetAssemblies()` 做存在性检测, 若本轮
+  mod 顺序把 Perfect 排在 ActsFromThePast 之前, AFTP 程序集此刻**还没加载**, 旧代码直接
+  commit `DefinitivelyAbsent`, TimeWarp patch 永不安装且只留一行 Info.
+- 后果: `DEVLOG 2026-09-12 (夜) 项 7` 的验收前提 (玩家持有 Time Warp 打满 12 张) 在"存档
+  mod 顺序把 Perfect 排在 ActsFromThePast 之前"的那部分启动里**根本无法发生**; 这是静默
+  功能缺失, 不是日志噪音. 顺序由拓扑排序+用户存档的 mod 列表决定 (ModManager.cs:121-127,
+  :193-303 的 Kahn 排序, 无依赖关系的 mod 之间不可控), 顺序在 mod 集合不变时由存档的列表
+  固定, 但集合每次变化都会触发重排 (ModManager.cs:303-325 的 "Mods have been re-sorted" 分支),
+  于是"这次能装、下次装上"是真实存在的行为漂移.
+- 修法 (只动 `mod/PerfectCode/MainFile.cs`): 保留 init 快路径 (已加载=立即绑定); 未加载时
+  **不再**判定缺席, 状态保持 `Pending`, 并在 `ModelDb.Init(Type[])` (ModelDb.cs:423) 上装
+  一次性 postfix; 该点由 `OneTimeInitialization.ExecuteEssential` (OneTimeInitialization.cs:81)
+  调用, 而它只会在 NGame `await ExecuteVeryEarly()` (NGame.cs:651) 之后执行 (:661), 后者内部
+  先 `await ModManager.Initialize` (OneTimeInitialization.cs:55) - 即"所有 mod 已加载"的
+  第一个确定性时点. 复检只跑一次: 已加载则绑定, 仍未加载才 commit 终态 `DefinitivelyAbsent`.
+  所有失败分支 fail closed: 不装补丁 = 原版 TimeWarp 行为, 卡与池门控不受影响; 不新增任何
+  AFTP 类型/程序集引用 (仍是按名解析), 不动配置语义.
+- 新增可观测日志 (冒烟时用于判定走哪条分支):
+  `[Perfect] optional dependency 'ActsFromThePast' is not loaded yet at mod-init; ... DEFERRED ...`,
+  `[Perfect] deferred optional-capability check armed (postfix on ModelDb.Init; ...)`,
+  `[Perfect] deferred optional-capability check: 'ActsFromThePast' is loaded now; binding the deferred capability.`,
+  `[Perfect] deferred optional-capability check: 'ActsFromThePast' is still not loaded after every mod loaded ...`.
+- 契约文档同步: `DEVELOP.md` 新增 Sec 2.19 (含 ModManager/OneTimeInitialization/NGame 行号).
+
+### Ethereal 0 费 (DEVLOG Session 3 的 open 项) - 静态闭环, 不需要实机也能定论
+- 花费路径而非仅显示: `CardModel` 实际扣费走 `EnergyCost.GetAmountToSpend()`
+  (CardModel.cs:1810) -> `CardEnergyCost.GetWithModifiers(CostModifiers.All)`
+  (CardEnergyCost.cs:134-141), 而该函数在 Global 分支调用 `Hook.ModifyEnergyCostInCombat`
+  (CardEnergyCost.cs:115-119) -> `TryModifyEnergyCostInCombatLate` 的 Late 遍历
+  (Hook.cs:1595-1598 / CardCostHelper.cs:110-115). 所以 0 是真的被扣 0.
+- 监听资格: `CardModel.ShouldReceiveCombatHooks => Pile?.IsCombatPile ?? false`
+  (CardModel.cs:1046); `CombatState.IterateHookListeners` 会把所有 combat pile 的牌加进监听
+  列表 (CombatState.cs:411-450). 手牌里的完美是监听者.
+- 任意来源 Ethereal: `CardModel.Keywords => GetKeywordsWithSources(KeywordSources.All)`
+  (CardModel.cs:526), 该方法调 `Hook.ModifyKeywordsInCombat` (CardModel.cs:1153-1181);
+  `HexPower.TryModifyKeywordsInCombat` 给被 Hexed 的牌全局加 Ethereal (HexPower.cs:23-35).
+- 显示: `NCard.UpdateEnergyCostVisuals` 用同一个 `GetWithModifiers(All)` (NCard.cs:972-992),
+  所以战斗内会显示 0; 图鉴是 canonical 实例, 在 hook 之前就短路 (CardEnergyCost.cs:96-98),
+  永远显示 2 - 这是既有口径, 不是缺陷.
+- 顺序风险已排除: 引擎所有 Late 费用 hook 只会把费用降到 0 (FreeAttackPower /
+  FreePowerPower / FreeSkillPower / BrilliantScarf / VoidFormPower / MockFreeCardsPower /
+  CorruptionPower), 没有 Late 阶段抬价的实现, 后跑的监听者不会把我们写下的 0 覆盖掉.
+- 仍属"未实测"的只有观感: 牌面数字刷新时机 (需要一次手牌重绘/悬停), 见冒烟清单步骤 4.
+
+### 池门控 (2026-09-12 (夜) 项 6 的实机确认项) - 覆盖面已逐条核对
+- 目标签名一致: `CardPoolModel.GetUnlockedCards(UnlockState, CardMultiplayerConstraint)
+  : IEnumerable<CardModel>` (CardPoolModel.cs:101, 非 virtual, 派生池无覆盖).
+- 所有获得路径都经过它: 战斗卡奖励 `CardFactory.CreateForReward` (CardFactory.cs:89-108,214-218)
+  -> `CardCreationOptions.GetPossibleCards` (CardCreationOptions.cs:134-139); 商店
+  (MerchantInventory.cs:101 有色 / :116 无色); 转化 (CardFactory.cs:172-174); 约 40 处
+  卡牌效果/事件的无色池读取 (JackOfAllTrades / BundleOfJoy / Quasar / ManifestAuthority /
+  EndlessConveyor / AllStar / LeadPaperweight 等). 全部命中被 patch 的方法.
+- 注册闸门: `Cards/Perfect.cs` static ctor 先 `CustomContentDictionary.RegisterType`,
+  而 `AddModel` 在 `RegisterType` 返回 false 时直接 return (BaseLib ContentPatches.cs:50-68),
+  所以 autoAdd 不会把卡塞进无色池列表.
+- 明确非目标 (冒烟时不要当成失败): 模型仍存在于 `ModelDb` (旧存档 ModelId 要能解析), 图鉴
+  网格仍枚举 `ModelDb.AllCards` (NCardLibraryGrid.cs:159-163) 因而可能仍列出该卡; 只有
+  `CardCreationOptions.TryGetSingleRarityInPool` 读 `AllCards` (CardCreationOptions.cs:187)
+  且仅用于稀有度概率探测.
+
+### TimeWarp 补丁与 AFTP 实现逐项对照 (12 张阈值) - 静态 PASS
+- 目标: `ActsFromThePast.Powers.TimeWarpPower.AfterCardPlayed(PlayerChoiceContext, CardPlay)
+  : Task`, 实例方法, 与 `[HarmonyTargetMethod]` 的按名解析与返回值校验一致
+  (ActsFromThePast.decompiled.cs:21066-21140).
+- 计数键 `CardCount` / `Countdown` 与上游一致; `Countdown` 在 `AfterApplied` 里被设为
+  `12 * Players.Count` (单人 12, 多人按人数放大), 补丁读同一个 DynamicVar, 阈值自适应.
+- 反馈面全部存在: `AFTPModAudio.Play(string,string,float=0,float=0,float=1)` static void
+  (:17466), `BorderFlashEffect.PlayGold()` static void 0 参 (:12564),
+  `TimeWarpTurnEndEffect.Create()` static, 0 参, 返回 Node 子类 (:16435). 补丁传的
+  `0f,0f,1f` 正是这三个默认值, 观感与原版逐项一致.
+- 力量目标差异是用户指令 (给 power 持有者): `PowerCmd.Apply<StrengthPower>(ctx, owner, 2,
+  owner, null)` 与引擎签名 `Apply<T>(..., bool silent = false)` (PowerCmd.cs:71) 一致,
+  默认 false = 原版传的 false.
+- 注释不精确 (非行为缺陷): 类注释说 `EndTurn` "fire-and-forget 因为原版不 await", 实际
+  `PlayerCmd.EndTurn(Player, bool, Func<Task>? = null)` 返回 **void** (PlayerCmd.cs:279),
+  没有可 await 的东西; 补丁与上游都只做"标记回合结束".
+
+### 其它未提交改动的复核
+- `mod/Perfect.csproj`: 删除 AFTP `Reference`/`Publicize`, 让 patch 无条件编译 - 与 B02
+  "主 DLL 不含 AFTP AssemblyRef" 契约一致, 正确.
+- `mod/Sts2PathDiscovery.props`: 只认测试副本, 不再回退 Steam 库; csproj 的
+  `CheckDependencyPaths` 在 `$(Sts2DataDir)` 缺失时直接 Error, 不会静默写到用户游戏.
+  `DEVELOP.md` Sec 3 原写"部署到 G:/steam/..."已同步改正.
+- `settings_ui.json` (eng/zhs) 与 `PerfectConfig` 四个开关逐项对应: BaseLib 键 =
+  `{TypePrefix}{Slugify(property.Name)}.title|.hover.desc` (ModConfig.cs:587-590,
+  NConfigOptionRow.cs:67-77), 命名空间根 `Perfect` => 前缀 `PERFECT-`
+  (BaseLib Extensions/TypePrefix.cs:6-13), `Slugify("EnablePerfect")` => `ENABLE_PERFECT`
+  (StringHelper.cs:95-100). 中英两侧 key 完全一致, 文案与实现一致 (总开关关 = 只装剥离型池过滤,
+  不再装其它补丁).
+- `mod/Perfect.json`: 描述已扩写但 `version` 仍是 `0.2.3`. **发布前需决定是否 bump**
+  (本轮未改).
+- `astra-advice.md` 删除, `workshop/workshop-push.ps1` 改为转发受控入口并校验本仓 VDF,
+  `.omp/hooks/pre/backup.ts` 增加 add/commit 退出码检查 - 均只服务流程, 与玩法无关.
+
+### 未覆盖 / 剩余
+- 未构建 (main session 构建), 未实机, 未推送. 新增的 `ModelDb.Init` postfix 需要一次真实启动
+  才能被 `GetPatchInfo` 验证 (静态只能证明目标解析与顺序).
+- 图鉴 `_unlockedCards` 是否在视觉上区分"未解锁"未实读 UI 逻辑, 冒烟里只当软判据.
+
+### 实机冒烟清单 (Deliverable B)
+
+前置
+- 构建产物由 main session 生成, 部署到测试副本 `E:/Slay the Spire 2/mods/Perfect/`
+  (该副本已同时装有 `BaseLib` 与 `ActsFromThePast`; 次选
+  `G:/omp works/Sts/_runtime/sts2-test-client-B`). **不要**部署到
+  `G:/steam/steamapps/common/Slay the Spire 2`.
+- 需要的其它 mod: `BaseLib` (硬依赖), `ActsFromThePast` (只为步骤 6), 其它可选.
+- 日志: `C:/Users/o_Obl/AppData/Roaming/SlayTheSpire2/logs/godot.log` (每次启动轮转为
+  `godot<timestamp>.log`; 读到的是最新一次启动的那份).
+- 判定前先证明"跑的是哪一份副本": `grep "Found release_info.json at:" godot.log | head -1`
+  必须是 `E:\Slay the Spire 2\release_info.json` (绝不能是 `G:\steam\...`).
+- 控制台开关: 游戏内按 `` ` `` (反引号) 或 `'` 打开 (NDevConsole.cs:386-410), 回车执行,
+  Tab 补全; 命令均为原版 dev console (`card` / `afflict` / `power` / `relic` / `room`).
+
+步骤 1 (加载与补丁装配)
+- 操作: 启动测试副本, 进主菜单即可.
+- 观察: `grep -n "Loading assembly DLL .*\(Perfect\|ActsFromThePast\)\.dll" godot.log` 得到两者
+  的相对顺序; 再 `grep "\[Perfect\]" godot.log`.
+- 期望 (顺序 = AFTP 在前): 出现
+  `optional capability 'TimeWarpPlayerOwnedPatch' bound against loaded 'ActsFromThePast' (1 method(s) patched)`.
+- 期望 (顺序 = Perfect 在前): 出现
+  `'ActsFromThePast' is not loaded yet at mod-init; ... DEFERRED ...` + `deferred optional-capability check armed`,
+  紧接着 (ModelDb.Init 之后) `'ActsFromThePast' is loaded now; binding the deferred capability.`
+  与同一条 `bound ... (1 method(s) patched)`.
+- 同时必须有: `[Perfect] switch snapshot latched: master=1;card=1;enchantment=1;aftp=1.`
+  与 `[Perfect] Harmony: 1 core patch class(es) applied; ...` 且**没有**
+  `NO postfix owned by 'Perfect' on CardPoolModel.GetUnlockedCards`.
+- 判定: 通过 = 上面两组之一出现且 `bound ... 1 method(s) patched`; 失败 = 只有
+  `still not loaded after every mod loaded` 而磁盘上确实装了 AFTP (说明 deferral 没生效),
+  或出现任一 `failed`/`NO postfix` 行.
+
+步骤 2 (获得卡: 控制台最快路径; 也验证 ModelId)
+- 操作: 开始一局 (任意角色), 不在战斗中时输入 `card PERFECT-PERFECT deck`.
+- 观察: 控制台回显 `Added card 'PERFECT-PERFECT' to 'Deck'`; 卡组里出现一张 "Perfect".
+- 期望: 牌面显示 6 伤害 / 6 格挡, 费用 2, 并带自身 "完美" 附魔图标 (AfterCreated 预附魔,
+  RunState.cs:383-389).
+- 判定: 通过 = 控制台回显 + 卡组可见 + 附魔图标在; 失败 = `Card 'PERFECT-PERFECT' not found`
+  (说明 ModelId/注册异常, 走 BaseLib PrefixIdPatch 口径排查).
+
+步骤 3 (打出并核对数值)
+- 操作: 进第一场战斗, 从手牌打出 Perfect (需要时先 `energy 9`), 再 `draw 5` 看牌序.
+- 观察: 目标掉 6 (再按牌堆里其它 Attack 数 +2/张), 自己得 6 格挡; 打出后该牌进入弃牌堆.
+- 期望: 无红字异常; `grep "\[Perfect\]" godot.log` 不新增 Error 行.
+- 判定: 通过 = 数值与无异常; 失败 = 数值不符或日志出现 `[Perfect] ... failed`.
+
+步骤 4 (Ethereal => 0 费; 静态结论的实机确认)
+- 操作: 同一场战斗内输入 `power HEX_POWER 1 0` (玩家 = creatures[0], CombatState.cs:71),
+  等手牌刷新 (悬停一次或 `draw 1`).
+- 观察: 手牌里的 Perfect 费用数字变成 **0**, 且卡面加了 Ethereal 悬停提示; 记录当前能量
+  (例如 `energy 3` 后为 3), 打出 Perfect, 再看能量仍是 3.
+- 期望: 显示 0 且实扣 0 (花费路径见本节 Ethereal 段的行号); 若先 `energy 3`, 打出后应为 3.
+- 判定: 通过 = 显示 0 且能量不减; 失败 = 仍显示 2 或扣了 2 (说明 hook 未生效 - 先确认步骤 1
+  的 `[Perfect]` 初始化行存在, 且 `master=1`).
+- 备注: 牌面数字要等一次手牌重绘才刷新 (NCard.UpdateEnergyCostVisuals 由 UpdateText 驱动),
+  能量实扣是权威判据.
+
+步骤 5 (总开关关闭 => 离开池 + 已持有副本变"惰性")
+- 操作: 主菜单 -> Mods/Settings -> Perfect 的设置页, 把 `Enable Perfect` 关掉; **重启游戏**;
+  继续同一局 (旧存档), 输入 `card PERFECT-PERFECT hand`.
+- 观察 (日志): `[Perfect] switch snapshot latched: master=0;...`,
+  `[Perfect] master switch is OFF: only the fail-closed pool filter is installed; ...`,
+  `[Perfect] protective pool gate installed and verified (1 method(s) patched, owner 'Perfect' present on CardPoolModel.GetUnlockedCards).`,
+  `[Perfect] card/enchantment group disabled in the process snapshot (card=False, enchantment=False); Perfect is NOT registered into the colorless pool this process.`
+- 观察 (游戏内): 控制台仍能刷出这张卡 (走 ModelDb, 不受池门控影响, CardConsoleCmd.cs:47-50),
+  但新副本**没有**附魔图标 (AfterCreated 被同快照门控); 打出它只有 6 伤害 + 6 格挡,
+  没有阶梯效果.
+- 观察 (池): `room SHOP` 连开 5-8 次商店, 每次看无色卡位; 再 `card JACK_OF_ALL_TRADES hand`
+  打 3 次 (每次给 3 张无色). 期间不得出现 Perfect.
+- 判定: 通过 = 三条日志齐 + 新副本无附魔 + 惰性数值 + 采样里 0 次 Perfect. 失败 = 日志说装了
+  但商店/无色生成仍出 Perfect (池门控未生效).
+
+步骤 6 (Time Warp 12 张 => 给玩家 +2 力量)
+- 操作: 保证步骤 1 的 `bound ... 1 method(s) patched` 已出现; 在战斗中输入
+  `power ACTSFROMTHEPAST-TIME_WARP_POWER 1 0` (BaseLib 前缀 + 蛇形大写, BaseLib
+  Patches/Content/PrefixIdPatch.cs:35-42 + ModelDb.cs:536-539), 然后连打 12 张牌
+  (`card PERFECT-PERFECT hand` 刷牌 + `energy 99`).
+- 观察: 第 12 张后回合被强制结束 + 金色边框闪 + `time_warp` 音效 + 金框 VFX; 玩家力量从 0
+  变 **+2** (敌方力量不变); `grep "TimeWarp player-owned trigger failed" godot.log` 无输出.
+  若用了偷取路线, 可同时看 `[Perfect] steal: taking ACTSFROMTHEPAST-TIME_WARP_POWER x1 ...`.
+- 判定: 通过 = 第 12 张触发 + 玩家 +2 力量 + 敌方不变 + 无异常; 失败 = 触发但给敌人加力量
+  (补丁未装), 或第 12 张无任何反应, 或日志出现 `failed`.
+- 备用路线 (若控制台查不到该 power id): 用 `upgrade <hand-index>` 把完美升到 L4 (slot s2 =
+  steal, DEVELOP Sec 1), 在 Time Eater 战里打出它偷取目标最近的一个 Buff; 偷到后会打
+  `[Perfect] steal: taking ...` 日志, 之后同样连打 12 张验收. 这条路线还依赖"最近一个 Buff
+  正好是 TimeWarpPower", 不如控制台确定.
+
+步骤 7 (收尾)
+- 操作: 把 `Enable Perfect` 改回开, 重启一次, 确认 `master=1` 且 `card PERFECT-PERFECT deck`
+  仍可用 (回归: 开关不粘死).
+- 判定: 通过 = 快照行 `master=1` + 池/附魔行为回到步骤 2-4 的基线.
+
+证据要求 (main session 回填时)
+- 每次启动保留那一份 `godot.log` 的副本 (轮转会覆盖), 并记录 `release_info.json at:` 行;
+- 步骤 5/6 各要一张截图 (商店无色位 / 力量徽标与回合被强制结束的画面).
