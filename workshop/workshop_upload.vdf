@@ -62,6 +62,6 @@
 [/list]
 
 [i]The Workshop BaseLib often lags behind the official GitHub. If BaseLib errors after a game update, grab the latest release from GitHub (link above), unzip into the mods folder, and unsubscribe from the Workshop copy to avoid double-loading.[/i]"
-	"changenote"		"v0.2.5: 适配游戏 v0.114.0, 包含配置分组门控、安装后池补丁自检与可选 AFTP 能力安装兼容性修复."
+	"changenote"		"v0.2.5: 基于游戏宿主 v0.114.0 重新编译与复核 (min_game_version 维持 0.111.0), 包含配置分组门控、安装后池补丁自检与可选 AFTP 能力安装兼容性修复."
 	"publishedfileid"		"3798201953"
 }

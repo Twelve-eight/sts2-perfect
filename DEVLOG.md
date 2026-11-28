@@ -399,7 +399,7 @@ P1 PERF-R4-01: 当前 MainFile.GetCustomAttributes 在逐类 try 外. 未加载 
   `G:/omp works/Sts/_runtime/sts2-test-client-B`). **不要**部署到
   `G:/steam/steamapps/common/Slay the Spire 2`.
 - 需要的其它 mod: `BaseLib` (硬依赖), `ActsFromThePast` (只为步骤 6), 其它可选.
-- 日志: `C:/Users/o_Obl/AppData/Roaming/SlayTheSpire2/logs/godot.log` (每次启动轮转为
+- 日志: `C:/Users/<user>/AppData/Roaming/SlayTheSpire2/logs/godot.log` (每次启动轮转为
   `godot<timestamp>.log`; 读到的是最新一次启动的那份).
 - 判定前先证明"跑的是哪一份副本": `grep "Found release_info.json at:" godot.log | head -1`
   必须是 `E:\Slay the Spire 2\release_info.json` (绝不能是 `G:\steam\...`).
