@@ -4,7 +4,7 @@
 
 > **English**: Adds the infinitely upgradable colorless attack card **Perfect** (2-cost, 6 damage + 6 block, deck-type scaling, cumulative upgrade ladder) pre-attached with its own **Perfect Enchantment** so no other enchantment can overwrite it. Includes granular switches in *Settings → Mod Settings → Perfect* and an optional *Acts from the Past* (TimeWarp) compatibility patch.
 
-- **Current Version**: `0.2.5`（rebuilt & verified against Slay the Spire 2 **`v0.114.0`**, `min_game_version: 0.111.0`）
+- **Current Version**: `0.2.5`（built & verified against Slay the Spire 2 **`v0.114.0`**; `min_game_version: 0.111.0` is retained from earlier releases and **has not been runtime-verified on pre-`0.114.0` hosts (`[U]`)** — players on older game builds should upgrade to `v0.114.0` if load issues occur）
 - **Steam Workshop**: [3798201953](https://steamcommunity.com/sharedfiles/filedetails/?id=3798201953)
 - **Dependency**: [BaseLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127) `>= 3.4.5` ([GitHub Releases](https://github.com/Alchyr/BaseLib-StS2/releases))
 
